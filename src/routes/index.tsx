@@ -5,7 +5,8 @@ import { getCategories, getCategoryImagesFn, getHighlightsFn } from '../server/m
 import { getPublishedLayoutFn } from '../server/layoutApi';
 import { useShopStatus } from '../hooks/useShopStatus';
 import { usePublishedLayout } from '../lib/layoutContext';
-import { DEFAULT_SITE_LAYOUT, sanitizeLinkHref, sanitizeMediaPath, type HomeSectionId } from '../lib/layoutContent';
+import { DEFAULT_SITE_LAYOUT, sanitizeMediaPath, type HomeSectionId } from '../lib/layoutContent';
+import { StorefrontLink } from '../components/navigation/StorefrontLink';
 import { SHOP_HOURS_DISPLAY } from '../lib/shop';
 
 export const Route = createFileRoute('/')({
@@ -35,18 +36,10 @@ export const Route = createFileRoute('/')({
 });
 
 function CtaActionLink({ href, className, children }: { href: string; className: string; children: React.ReactNode }) {
-  const safeHref = sanitizeLinkHref(href, '/menu');
-  if (safeHref.startsWith('/')) {
-    return (
-      <Link to={safeHref as any} preload="intent" className={className}>
-        {children}
-      </Link>
-    );
-  }
   return (
-    <a href={safeHref} target="_blank" rel="noopener noreferrer" className={className}>
+    <StorefrontLink href={href} fallback="/menu" className={className}>
       {children}
-    </a>
+    </StorefrontLink>
   );
 }
 

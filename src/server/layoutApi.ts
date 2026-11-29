@@ -6,6 +6,7 @@ import { getSupabaseServer } from '../lib/supabase';
 import {
   DEFAULT_SITE_LAYOUT,
   mergeWithLayoutDefaults,
+  validateAdminDestinationInput,
   type LayoutPageKey,
   type SiteLayoutConfig,
 } from '../lib/layoutContent';
@@ -82,11 +83,139 @@ async function readLayoutStorage(): Promise<{
   };
 }
 
-async function validateAndNormalizeLayout(rawLayout: unknown): Promise<SiteLayoutConfig> {
-  const merged = mergeWithLayoutDefaults(rawLayout);
-  if (merged.home.heroImageUrl && merged.home.heroImageUrl !== DEFAULT_SITE_LAYOUT.home.heroImageUrl) {
-    merged.home.heroImageUrl = await normalizeAndValidateImageInput(merged.home.heroImageUrl, true);
+function assertValidUrlField(
+  rawValue: unknown,
+  fieldLabel: string,
+  options: { allowEmpty?: boolean; allowActions?: boolean; allowContactSchemes?: boolean; externalOnly?: boolean } = {}
+) {
+  if (rawValue === undefined) return;
+  const err = validateAdminDestinationInput(String(rawValue ?? ''), options);
+  if (err) {
+    throw new UserFacingError(`${fieldLabel}: ${err}`, 'validation');
   }
+}
+
+function assertRawLayoutInputsValid(rawLayout: Record<string, any>) {
+  const hdr = rawLayout.header;
+  if (hdr && typeof hdr === 'object') {
+    assertValidUrlField(hdr.logoHref, 'Header logo destination');
+    assertValidUrlField(hdr.cartButtonHref, 'Header cart button link', { allowActions: true });
+    if (hdr.customButton && typeof hdr.customButton === 'object') {
+      assertValidUrlField(hdr.customButton.href, 'Header custom button link', { allowActions: true });
+    }
+    if (Array.isArray(hdr.navItems)) {
+      hdr.navItems.forEach((n: any, idx: number) => {
+        if (n && typeof n === 'object') {
+          assertValidUrlField(n.href, `Header navigation item #${idx + 1}`, { allowActions: true });
+        }
+      });
+    }
+  }
+
+  const ftr = rawLayout.footer;
+  if (ftr && typeof ftr === 'object') {
+    if (ftr.brand && typeof ftr.brand === 'object') {
+      assertValidUrlField(ftr.brand.logoHref, 'Footer logo destination');
+    }
+    if (Array.isArray(ftr.menuColumns)) {
+      ftr.menuColumns.forEach((col: any, ci: number) => {
+        if (col && Array.isArray(col.links)) {
+          col.links.forEach((lnk: any, li: number) => {
+            if (lnk && typeof lnk === 'object') {
+              assertValidUrlField(lnk.href, `Footer menu #${ci + 1} link #${li + 1}`, {
+                allowActions: true,
+                allowContactSchemes: true,
+              });
+            }
+          });
+        }
+      });
+    }
+    if (Array.isArray(ftr.socialLinks)) {
+      ftr.socialLinks.forEach((soc: any, idx: number) => {
+        if (soc && typeof soc === 'object') {
+          assertValidUrlField(soc.url, `Footer social link #${idx + 1}`, { externalOnly: true });
+        }
+      });
+    }
+    if (Array.isArray(ftr.contactItems)) {
+      ftr.contactItems.forEach((cnt: any, idx: number) => {
+        if (cnt && typeof cnt === 'object') {
+          assertValidUrlField(cnt.href, `Footer contact item #${idx + 1}`, {
+            allowEmpty: true,
+            allowActions: true,
+            allowContactSchemes: true,
+          });
+        }
+      });
+    }
+    if (Array.isArray(ftr.legalLinks)) {
+      ftr.legalLinks.forEach((leg: any, idx: number) => {
+        if (leg && typeof leg === 'object') {
+          assertValidUrlField(leg.href, `Footer legal link #${idx + 1}`, { allowActions: true });
+        }
+      });
+    }
+  }
+
+  const h = rawLayout.home;
+  if (h && typeof h === 'object') {
+    assertValidUrlField(h.primaryCtaHref, 'Home primary CTA link', { allowActions: true });
+    assertValidUrlField(h.secondaryCtaHref, 'Home secondary CTA link', { allowActions: true });
+    assertValidUrlField(h.ctaButtonHref, 'Home bottom CTA link', { allowActions: true });
+  }
+
+  const hl = rawLayout.highlights;
+  if (hl && typeof hl === 'object' && hl.promoBannerEnabled) {
+    assertValidUrlField(hl.promoBannerHref, 'Promo banner link', { allowActions: true });
+  }
+
+  const loc = rawLayout.locations;
+  if (loc && typeof loc === 'object') {
+    assertValidUrlField(loc.primaryCtaHref, 'Locations primary CTA link', { allowActions: true });
+    if (loc.mapDestinationUrl !== undefined) {
+      assertValidUrlField(loc.mapDestinationUrl, 'Map Location Link', { externalOnly: true });
+    }
+  }
+}
+
+async function validateAndNormalizeLayout(rawLayout: unknown): Promise<SiteLayoutConfig> {
+  if (!rawLayout || typeof rawLayout !== 'object') {
+    throw new UserFacingError('Invalid layout configuration payload.', 'validation');
+  }
+  assertRawLayoutInputsValid(rawLayout as Record<string, any>);
+
+  const merged = mergeWithLayoutDefaults(rawLayout);
+
+  const mediaChecks: Array<{ current: string; def: string; apply: (u: string) => void }> = [
+    {
+      current: merged.home.heroImageUrl,
+      def: DEFAULT_SITE_LAYOUT.home.heroImageUrl,
+      apply: url => { merged.home.heroImageUrl = url; },
+    },
+    {
+      current: merged.header.logoImageUrl,
+      def: '',
+      apply: url => { merged.header.logoImageUrl = url; },
+    },
+    {
+      current: merged.footer.brand.logoImageUrl,
+      def: '',
+      apply: url => { merged.footer.brand.logoImageUrl = url; },
+    },
+    {
+      current: merged.site.defaultLogoUrl,
+      def: '',
+      apply: url => { merged.site.defaultLogoUrl = url; },
+    },
+  ];
+
+  for (const item of mediaChecks) {
+    if (item.current && item.current !== item.def) {
+      item.apply(await normalizeAndValidateImageInput(item.current, true));
+    }
+  }
+
   return merged;
 }
 
