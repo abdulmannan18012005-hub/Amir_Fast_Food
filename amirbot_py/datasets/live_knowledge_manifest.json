@@ -50,7 +50,7 @@
       "url": "https://amir-fast-food.vercel.app/privacy",
       "http_status": 200,
       "extracted_facts": [
-        "Collects name, phone, address, optional email, order items/TID, optional GPS pin; client cart in localStorage, AmirBot session messages in sessionStorage. Note: Section 4 currently still lists Groq and must be updated to self-hosted Python ML in Phase 6"
+        "Collects name, phone, address, optional email, order items/TID, optional GPS pin; client cart in localStorage, AmirBot session messages in sessionStorage. Privacy Section 4 discloses self-hosted Python ML inference on Vercel Functions (zero Groq/external LLM calls)."
       ]
     },
     {
