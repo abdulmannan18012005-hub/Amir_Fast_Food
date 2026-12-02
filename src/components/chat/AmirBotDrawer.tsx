@@ -35,8 +35,29 @@ export type Msg = {
 type ToastInfo = { id: number; msg: string; type: 'success' | 'error' | 'info' };
 
 const STORAGE_KEY = 'amirbot_chat';
+const SESSION_ID_KEY = 'amirbot_session_id';
 const ORDERING_ACTIVE_KEY = 'amirbot_ordering_active';
 const STEP_KEY = 'amirbot_active_step';
+
+function createFreshSessionId(): string {
+  const rand = typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID().replace(/[^a-zA-Z0-9_-]/g, '')
+    : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  return `ab_${rand}`.slice(0, 64);
+}
+
+function getOrCreateSessionId(): string {
+  if (typeof window === 'undefined') return 'ssr_session';
+  try {
+    const existing = sessionStorage.getItem(SESSION_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{1,80}$/.test(existing)) return existing;
+    const created = createFreshSessionId();
+    sessionStorage.setItem(SESSION_ID_KEY, created);
+    return created;
+  } catch {
+    return createFreshSessionId();
+  }
+}
 
 const STEP_NAMES = [
   'Items & Cart',
@@ -166,6 +187,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const toastIdRef = useRef(0);
+  const sendingRef = useRef(false);
 
   // Adapt mobile drawer height & scroll offset smoothly when software keyboard opens
   useEffect(() => {
@@ -297,6 +319,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.setItem(SESSION_ID_KEY, createFreshSessionId());
       } catch { /* ignore */ }
     }
     setConfirmClearChat(false);
@@ -320,6 +343,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.setItem(SESSION_ID_KEY, createFreshSessionId());
       } catch { /* ignore */ }
     }
     setConfirmReset(false);
@@ -768,9 +792,11 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
 
   // Chat message send handler
   const handleSend = async (overrideText?: string) => {
+    if (sendingRef.current) return;
     const txt = (overrideText ?? input).trim();
     if (!txt || isTyping || txt.length > 500) return;
 
+    sendingRef.current = true;
     if (!overrideText) setInput('');
     const userMsg: Msg = { role: 'user', text: txt };
     setMessages(prev => [...prev, userMsg]);
@@ -1009,7 +1035,8 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         }
       }
 
-      // Normal Chat via Groq LLM
+      // Self-hosted Python AmirBot NLU & action inference via trusted server proxy
+      const sessionId = getOrCreateSessionId();
       const cart = getCart();
       const cartSummary = cart.length > 0
         ? cart.map(i => `${i.quantity}x ${i.name}${i.variants?.length ? ` [${i.variants.map(v => v.name).join(', ')}]` : ''} (PKR ${lineTotal(i)})`).join(', ') + ` | Subtotal: PKR ${getCartSubtotal(cart)}`
@@ -1050,6 +1077,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
       const res = await chatWithAmirBot({
         data: {
           text: txt,
+          sessionId,
           history,
           cartSummary,
           cartItems: cartItemsPayload,
@@ -1072,6 +1100,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         text: 'Sorry, I had trouble with that message. Please call us directly at 0301-4265785.'
       }]);
     } finally {
+      sendingRef.current = false;
       setIsTyping(false);
     }
   };

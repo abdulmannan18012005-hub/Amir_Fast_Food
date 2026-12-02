@@ -49,5 +49,15 @@ declare module '@tanstack/react-router' {
   }
 }
 
-let routerInstance: ReturnType<typeof createRouter>; 
-export function getRouter() { if (!routerInstance) routerInstance = createRouter(); return routerInstance; }
+let browserRouterInstance: ReturnType<typeof createRouter> | undefined;
+
+export function getRouter() {
+  if (typeof window === 'undefined') {
+    // Server SSR MUST isolate router state per request to avoid concurrent dehydrate() crashes
+    return createRouter();
+  }
+  if (!browserRouterInstance) {
+    browserRouterInstance = createRouter();
+  }
+  return browserRouterInstance;
+}

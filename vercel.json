@@ -116,6 +116,16 @@
       ]
     }
   ],
+  "functions": {
+    "api/index.js": {
+      "excludeFiles": "{amirbot_py/**,api/py/**,.venv/**}"
+    },
+    "api/py/index.py": {
+      "maxDuration": 30,
+      "includeFiles": "amirbot_py/{app/**,models/amirbot_bundle.joblib,datasets/responses.json,datasets/live_knowledge_manifest.json}",
+      "excludeFiles": "{amirbot_py/.venv/**,amirbot_py/tests/**,amirbot_py/scripts/**,amirbot_py/datasets/training_data.json,amirbot_py/datasets/test_dataset.json,amirbot_py/datasets/out_of_domain.json,amirbot_py/models/evaluation_report.json,amirbot_py/models/benchmark_report.json,**/__pycache__/**,**/*.pyc,node_modules/**,dist/**,.output/**,src/**,public/**}"
+    }
+  },
   "rewrites": [
     {
       "source": "/assets/(.*)",
@@ -124,6 +134,10 @@
     {
       "source": "/llms.txt",
       "destination": "/llms.txt"
+    },
+    {
+      "source": "/api/py/(.*)",
+      "destination": "/api/py/index.py"
     },
     {
       "source": "/(.*)",

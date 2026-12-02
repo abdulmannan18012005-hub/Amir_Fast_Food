@@ -128,32 +128,41 @@ function isMissingDeviceLimitRpcError(err: any): boolean {
 
 async function readFallbackCountToday(fallbackKey: string, dayKey: string): Promise<number> {
   const supabase = getSupabaseServer();
-  try {
-    const { data, error } = await supabase
-      .from('device_daily_orders')
-      .select('order_count')
-      .eq('device_key', fallbackKey)
-      .eq('day_pkt', dayKey)
-      .maybeSingle();
+  const { data, error } = await supabase
+    .from('device_daily_orders')
+    .select('order_count')
+    .eq('device_key', fallbackKey)
+    .eq('day_pkt', dayKey)
+    .maybeSingle();
 
-    if (!error) {
-      return Number(data?.order_count || 0);
-    }
-    if (!isMissingDeviceLimitRpcError(error)) {
-      return 0;
-    }
-  } catch {}
+  if (!error) {
+    return Number(data?.order_count || 0);
+  }
+  if (!isMissingDeviceLimitRpcError(error)) {
+    console.error('[readFallbackCountToday] DB error:', error);
+    throw new UserFacingError(
+      'Unable to verify device order limit right now. Please try again shortly.',
+      'db_migration_needed'
+    );
+  }
 
-  try {
-    const { data } = await supabase
-      .from('rate_limits')
-      .select('count, expires_at')
-      .eq('key', `devlimit:${dayKey}:${fallbackKey}`)
-      .maybeSingle();
-    if (data && data.expires_at && new Date(data.expires_at).getTime() > Date.now()) {
-      return Number(data.count || 0);
-    }
-  } catch {}
+  const { data: rlData, error: rlError } = await supabase
+    .from('rate_limits')
+    .select('count, expires_at')
+    .eq('key', `devlimit:${dayKey}:${fallbackKey}`)
+    .maybeSingle();
+
+  if (rlError) {
+    console.error('[readFallbackCountToday] rate_limits fallback error:', rlError);
+    throw new UserFacingError(
+      'Unable to verify device order limit right now. Please try again shortly.',
+      'db_migration_needed'
+    );
+  }
+
+  if (rlData && rlData.expires_at && new Date(rlData.expires_at).getTime() > Date.now()) {
+    return Number(rlData.count || 0);
+  }
   return 0;
 }
 
@@ -208,6 +217,28 @@ export async function ensureDeviceCookie(now: Date = new Date()): Promise<{
   };
 }
 
+export interface ResolvedDeviceQuotaContext {
+  deviceKey: string;
+  fallbackKey: string;
+  dayKey: string;
+  enforceFallbackCap: boolean;
+  expiresAtIso: string;
+  limitMessage: string;
+}
+
+export async function resolveDeviceQuotaContext(now: Date = new Date()): Promise<ResolvedDeviceQuotaContext> {
+  const { dayKey, secondsUntilMidnight, resetLabel } = getPktDayWindow(now);
+  const identity = await ensureDeviceCookie(now);
+  return {
+    deviceKey: identity.deviceKey,
+    fallbackKey: identity.fallbackKey,
+    dayKey,
+    enforceFallbackCap: !identity.hadValidCookie || identity.fallbackBlockedOnMint,
+    expiresAtIso: new Date(now.getTime() + secondsUntilMidnight * 1000).toISOString(),
+    limitMessage: `Daily order limit reached (${MAX_ORDERS_PER_DEVICE_PER_DAY} orders per device per day). Your limit will reset ${resetLabel}. Need a bulk or catering order? Call us on ${SHOP_PHONE_LOCAL}.`,
+  };
+}
+
 export interface DeviceOrderQuotaHandle {
   deviceKey: string;
   fallbackKey: string;
@@ -219,19 +250,19 @@ export interface DeviceOrderQuotaHandle {
  * Atomically checks and reserves 1 daily order slot for the current device (20/day PKT reset).
  * Throws UserFacingError('device_limit_reached') if limit has been reached.
  */
-export async function consumeDeviceDailyOrder(now: Date = new Date()): Promise<DeviceOrderQuotaHandle> {
-  const { dayKey, secondsUntilMidnight, resetLabel } = getPktDayWindow(now);
-  const identity = await ensureDeviceCookie(now);
-  const enforceFallbackCap = !identity.hadValidCookie || identity.fallbackBlockedOnMint;
-  const expiresAtIso = new Date(now.getTime() + secondsUntilMidnight * 1000).toISOString();
+export async function consumeDeviceDailyOrder(
+  now: Date = new Date(),
+  preResolved?: ResolvedDeviceQuotaContext
+): Promise<DeviceOrderQuotaHandle> {
+  const { dayKey, secondsUntilMidnight } = getPktDayWindow(now);
+  const ctx = preResolved || (await resolveDeviceQuotaContext(now));
+  const { deviceKey, fallbackKey, enforceFallbackCap, expiresAtIso, limitMessage } = ctx;
   const supabase = getSupabaseServer();
-
-  const limitMessage = `Daily order limit reached (${MAX_ORDERS_PER_DEVICE_PER_DAY} orders per device per day). Your limit will reset ${resetLabel}. Need a bulk or catering order? Call us on ${SHOP_PHONE_LOCAL}.`;
 
   try {
     const { data, error } = await supabase.rpc('consume_device_daily_order', {
-      p_device_key: identity.deviceKey,
-      p_fallback_key: identity.fallbackKey,
+      p_device_key: deviceKey,
+      p_fallback_key: fallbackKey,
       p_day_pkt: dayKey,
       p_limit: MAX_ORDERS_PER_DEVICE_PER_DAY,
       p_enforce_fallback: enforceFallbackCap,
@@ -244,8 +275,8 @@ export async function consumeDeviceDailyOrder(now: Date = new Date()): Promise<D
         throw new UserFacingError(limitMessage, 'device_limit_reached');
       }
       return {
-        deviceKey: identity.deviceKey,
-        fallbackKey: identity.fallbackKey,
+        deviceKey,
+        fallbackKey,
         dayKey,
         usedTableRpc: true,
       };
@@ -261,14 +292,18 @@ export async function consumeDeviceDailyOrder(now: Date = new Date()): Promise<D
   }
 
   // Graceful fallback to existing atomic PostgreSQL `rate_limit_hit` before Migration 05 is applied
-  const fpRateKey = `devlimit:${dayKey}:${identity.fallbackKey}`;
-  const devRateKey = `devlimit:${dayKey}:${identity.deviceKey}`;
+  const fpRateKey = `devlimit:${dayKey}:${fallbackKey}`;
+  const devRateKey = `devlimit:${dayKey}:${deviceKey}`;
 
   if (enforceFallbackCap) {
     const { data: fpBlocked, error: fpBlockErr } = await supabase.rpc('rate_limit_is_blocked', {
       p_key: fpRateKey,
       p_limit: MAX_ORDERS_PER_DEVICE_PER_DAY,
     });
+    if (fpBlockErr && !isMissingDeviceLimitRpcError(fpBlockErr)) {
+      console.error('[consumeDeviceDailyOrder] Fallback rate_limit_is_blocked error:', fpBlockErr);
+      throw new UserFacingError('Unable to verify device order limit right now. Please try again shortly.', 'db_migration_needed');
+    }
     if (!fpBlockErr && fpBlocked) {
       throw new UserFacingError(limitMessage, 'device_limit_reached');
     }
@@ -297,11 +332,37 @@ export async function consumeDeviceDailyOrder(now: Date = new Date()): Promise<D
   }).then(() => {}, () => {});
 
   return {
-    deviceKey: identity.deviceKey,
-    fallbackKey: identity.fallbackKey,
+    deviceKey,
+    fallbackKey,
     dayKey,
     usedTableRpc: false,
   };
+}
+
+async function decrementRateLimitFallbackKey(rateKey: string): Promise<void> {
+  if (!rateKey) return;
+  const supabase = getSupabaseServer();
+  const { error } = await supabase.rpc('rate_limit_decrement', { p_key: rateKey });
+  if (!error) return;
+  if (!isMissingDeviceLimitRpcError(error)) {
+    console.error('[decrementRateLimitFallbackKey] RPC error:', error);
+    return;
+  }
+
+  // Fallback before Migration 06 is applied: optimistic CAS decrement on rate_limits row
+  const { data: row } = await supabase
+    .from('rate_limits')
+    .select('count, expires_at')
+    .eq('key', rateKey)
+    .maybeSingle();
+
+  if (row && typeof row.count === 'number' && row.count > 0) {
+    await supabase
+      .from('rate_limits')
+      .update({ count: Math.max(0, row.count - 1) })
+      .eq('key', rateKey)
+      .eq('count', row.count);
+  }
 }
 
 /**
@@ -320,6 +381,16 @@ export async function releaseDeviceDailyOrder(handle: DeviceOrderQuotaHandle | n
     } catch (err) {
       console.error('[releaseDeviceDailyOrder] Failed:', err);
     }
+    return;
+  }
+
+  try {
+    await decrementRateLimitFallbackKey(`devlimit:${handle.dayKey}:${handle.deviceKey}`);
+    if (handle.fallbackKey) {
+      await decrementRateLimitFallbackKey(`devlimit:${handle.dayKey}:${handle.fallbackKey}`);
+    }
+  } catch (err) {
+    console.error('[releaseDeviceDailyOrder] rate_limits fallback release failed:', err);
   }
 }
 

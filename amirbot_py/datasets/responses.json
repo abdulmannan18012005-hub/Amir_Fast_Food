@@ -1,0 +1,285 @@
+{
+  "version": "1.1.0",
+  "supported_languages": ["en", "ur"],
+  "strict_out_of_domain_fallback": {
+    "en": [
+      "I can only help with Amir Fast Food's menu, orders, payments and delivery. What would you like to know?"
+    ],
+    "ur": {
+      "roman_urdu": [
+        "Main sirf Amir Fast Food ke menu, order, payment aur delivery ke mutaliq madad kar sakta hoon. Aap kya jaanna chahte hain?"
+      ],
+      "urdu_script": [
+        "میں صرف عامر فاسٹ فوڈ کے مینو، آرڈر، ادائیگی اور ڈلیوری کے بارے میں مدد کر سکتا ہوں۔ آپ کیا جاننا چاہیں گے؟"
+      ]
+    }
+  },
+  "low_confidence_clarification": {
+    "en": [
+      "I want to make sure I help you accurately — are you asking about our menu, adding an item, delivery/payment rules, or checking an order? You can also call us at {phone_local}."
+    ],
+    "ur": {
+      "roman_urdu": [
+        "Thoda clear bata dein — kya aap menu/price dekhna chahte hain, cart mein item add karna hai, delivery/payment ke baare mein poochna hai, ya order track karna hai? Madad ke liye {phone_local} par bhi call kar sakte hain."
+      ],
+      "urdu_script": [
+        "براہ کرم تھوڑا واضح بتا دیں — کیا آپ مینو، آرڈر شامل کرنے، ڈلیوری/ادائیگی یا اپنا آرڈر چیک کرنے کے بارے میں پوچھ رہے ہیں؟"
+      ]
+    }
+  },
+  "intents": {
+    "greeting": {
+      "en": [
+        "Salam! Welcome to {shop_name}. We have shawarma, smash burgers, pizza, chicken and combo deals. What are you craving today?",
+        "Hi! Welcome to {shop_name} ({shop_status_label}). Ask me about prices, combo deals, delivery rules, or tell me what you'd like to add to your cart!"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Assalam o Alaikum! {shop_name} mein khush aamdeed ({shop_status_label}). Menu, prices, deals ya order karne ke liye batayein kya pasand karenge?",
+          "Salam! {shop_name} hazir hai — burger, shawarma, pizza ya combo deals mein se kya dekhna ya order karna hai?"
+        ],
+        "urdu_script": [
+          "السلام علیکم! عامر فاسٹ فوڈ میں خوش آمدید ({shop_status_label})۔ آپ کیا کھانا پسند کریں گے یا کس چیز کی قیمت معلوم کرنی ہے؟"
+        ]
+      }
+    },
+    "daily_small_talk": {
+      "en": [
+        "I'm doing great, thanks for asking! I'm AmirBot, your assistant for {shop_name} ({shop_status_label}). I can show live menu prices, recommend combos, manage your cart, or share delivery and order rules — what would you like to eat today?",
+        "No problem at all! Whenever you're ready, ask me for burgers, shawarma, pizza, deals, delivery charges, or tell me what to prepare for your cart."
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Alhamdulillah bilkul theek! Main AmirBot hoon, {shop_name} ka assistant ({shop_status_label}). Main live menu, prices, deals, cart, delivery aur order tracking mein madad kar sakta hoon — batayein aaj kya mangwana hai?",
+          "Bilkul theek hai! Jab chahein burger, shawarma, pizza, deals ya delivery details pooch lein — main hazir hoon."
+        ],
+        "urdu_script": [
+          "الحمدللہ بالکل ٹھیک ہوں! میں عامر فاسٹ فوڈ کا اسسٹنٹ ہوں ({shop_status_label})۔ آپ مجھ سے مینو، قیمتیں، ڈیلز، کارٹ یا ڈلیوری کے بارے میں پوچھ سکتے ہیں — آج کیا کھانا پسند کریں گے؟"
+        ]
+      }
+    },
+    "goodbye_thanks": {
+      "en": [
+        "You're very welcome! Thank you for choosing {shop_name}. Let me know anytime if you want to order or check anything else.",
+        "Glad to help! Take care, and call {phone_local} whenever you need quick assistance."
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Shukriya! {shop_name} ko yaad rakhne ka bohot shukriya. Jab bhi order karna ho ya kuch poochna ho zaroor batayein!",
+          "JazakAllah khair! Koi aur madad chahiye ho to yahin message karein ya {phone_local} par call karein."
+        ],
+        "urdu_script": [
+          "شکریہ! عامر فاسٹ فوڈ سے رابطہ کرنے کا شکریہ۔ اللہ حافظ!"
+        ]
+      }
+    },
+    "menu_browse": {
+      "en": [
+        "Our menu covers {categories_summary}. Ask about any category or item (for example: Burgers, Deals, Pizza, or Shawarma) and I'll share live prices!",
+        "Here is what's available in {category_name}: {items_list}. Which item would you like to know more about or add?"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Hamare paas {categories_summary} maujood hain. {items_list} — kisi bhi item ki price poochni ho ya cart mein daalna ho to naam batayein!",
+          "{category_name} mein ye options available hain: {items_list}. Batayein kaunsa pasand hai?"
+        ],
+        "urdu_script": [
+          "ہمارے مینو میں {categories_summary} شامل ہیں۔ {items_list} — جس آئٹم کی قیمت یا آرڈر چاہیے وہ بتائیں۔",
+          "{category_name} میں یہ چیزیں دستیاب ہیں: {items_list}۔ آپ کون سی پسند کریں گے؟"
+        ]
+      }
+    },
+    "item_price_inquiry": {
+      "en": [
+        "{item_name} is PKR {price}.{item_description_note} Would you like me to prepare an add-to-cart confirmation for it?",
+        "For {item_group_name}, sizes and prices currently on the menu are: {options_with_prices}. Which size works for you?"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "{item_name} ki current price PKR {price} hai.{item_description_note} Kya main isay aap ke cart mein add karne ke liye confirm card bhejun?",
+          "{item_group_name} mein ye sizes aur prices hain: {options_with_prices}. Aap ko kaunsa size chahiye?"
+        ],
+        "urdu_script": [
+          "{item_name} کی قیمت {price} روپے ہے۔{item_description_note} کیا میں اسے کارٹ میں شامل کرنے کی تصدیق بھیجوں؟",
+          "{item_group_name} میں یہ سائز اور قیمتیں دستیاب ہیں: {options_with_prices}۔ آپ کو کون سا سائز چاہیے؟"
+        ]
+      }
+    },
+    "recommendation": {
+      "en": [
+        "Great picks right now from our live menu: {suggestions_list}. Would you like details or to add one of these?",
+        "For a strong value combo {budget_note}, look at {suggestions_list}. Which one sounds good?"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Aap ke liye best options yeh hain: {suggestions_list}. Batayein in mein se kis ke baare mein batayun ya add karne ki confirmation bhejun?",
+          "Behtareen choice aur budget ke hisaab se {suggestions_list} try karein — kaunsa pasand aaya?"
+        ],
+        "urdu_script": [
+          "آپ کے لیے بہترین انتخاب یہ ہیں: {suggestions_list}۔ ان میں سے کون سا پسند کریں گے؟"
+        ]
+      }
+    },
+    "availability_check": {
+      "en": [
+        "{item_name} is currently available on our menu at PKR {price}. Ordering is active daily from {hours_display} PKT ({shop_status_label}).",
+        "{availability_note} Please call {phone_local} or pick another item from our live menu."
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Ji bilkul, {item_name} abhi menu par available hai (PKR {price}). Ordering rozana {hours_display} PKT tak khuli rehti hai ({shop_status_label}).",
+          "{availability_note} Koi aur item check karna ho to naam batayein ya {phone_local} par call karein."
+        ],
+        "urdu_script": [
+          "جی ہاں، {item_name} دستیاب ہے اور قیمت {price} روپے ہے۔ آرڈر روزانہ {hours_display} تک لیے جاتے ہیں ({shop_status_label})۔"
+        ]
+      }
+    },
+    "add_to_cart": {
+      "en": [
+        "Please tap Confirm below to add {proposed_summary} to your cart.",
+        "Got multiple options matching that request: {disambiguation_list}. Which exact one would you like to add?"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Neeche Confirm button daba kar {proposed_summary} apne cart mein shamil kar lein.",
+          "Is naam se ek se zyada sizes/items hain: {disambiguation_list}. Aap clearly bata dein kaunsa add karna hai?"
+        ],
+        "urdu_script": [
+          "{proposed_summary} کو کارٹ میں شامل کرنے کے لیے نیچے Confirm دبائیں۔",
+          "اس نام کے ایک سے زیادہ آپشن دستیاب ہیں: {disambiguation_list}۔ براہ کرم واضح کریں کہ کون سا شامل کرنا ہے؟"
+        ]
+      }
+    },
+    "update_cart_qty": {
+      "en": [
+        "Please confirm updating {target_name} to quantity {qty} in the card below.",
+        "{cart_resolution_note}"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Neeche card mein {target_name} ki quantity {qty} update karne ki tasdeeq karein.",
+          "{cart_resolution_note}"
+        ],
+        "urdu_script": [
+          "{target_name} کی مقدار {qty} کرنے کے لیے نیچے کارڈ کی تصدیق کریں۔"
+        ]
+      }
+    },
+    "remove_from_cart": {
+      "en": [
+        "Please confirm below if you want to remove {target_name} from your cart.",
+        "{cart_resolution_note}"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Apne cart se {target_name} hatane ke liye neeche confirm karein.",
+          "{cart_resolution_note}"
+        ],
+        "urdu_script": [
+          "اپنے کارٹ سے {target_name} ہٹانے کی نیچے تصدیق کریں۔"
+        ]
+      }
+    },
+    "clear_cart": {
+      "en": [
+        "Please confirm below if you would like to empty your entire cart.",
+        "Your cart is already empty!"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Agar poora cart khaali karna hai to neeche confirm button dabayein.",
+          "Aap ka cart pehle hi khaali hai!"
+        ],
+        "urdu_script": [
+          "پورا کارٹ خالی کرنے کے لیے نیچے تصدیق کریں۔",
+          "آپ کا کارٹ پہلے سے خالی ہے!"
+        ]
+      }
+    },
+    "view_cart": {
+      "en": [
+        "Your cart currently has: {cart_summary}. Subtotal: PKR {subtotal}. Want to add anything else or proceed to checkout?",
+        "Your cart is empty right now. Tell me any dish from the menu to start!"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Aap ke cart mein yeh items hain: {cart_summary}. Total subtotal: PKR {subtotal}. Mazeed kuch add karna hai ya checkout karein?",
+          "Abhi aap ka cart khaali hai — koi burger, shawarma, pizza ya deal batayein!"
+        ],
+        "urdu_script": [
+          "آپ کے کارٹ میں یہ چیزیں ہیں: {cart_summary}۔ کل رقم: {subtotal} روپے۔",
+          "ابھی آپ کا کارٹ خالی ہے — مینو سے کوئی بھی ڈش یا ڈیل بتائیں!"
+        ]
+      }
+    },
+    "checkout_proceed": {
+      "en": [
+        "Let's move to the checkout steps right here — please enter your contact details. Remember, your order is placed only when you tap Confirm & place order.",
+        "We're currently closed for new orders (ordering hours: {hours_display} PKT). Your cart is saved for when we reopen at 6:00 PM PKT!"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Bilkul! Aagay step par chalte hain — apna naam aur phone number enter karein. Order tabhi submit hoga jab aap aakhri Confirm & place order button dabayenge.",
+          "Abhi dukaan band hai ({hours_display} PKT ke darmiyan orders hote hain). Aap ka cart mehfooz hai, sham 6 baje ke baad confirm kar sakte hain!"
+        ],
+        "urdu_script": [
+          "چلیں چیک آؤٹ مکمل کرتے ہیں — براہ کرم اپنا نام اور فون نمبر درج کریں۔",
+          "اس وقت آن لائن آرڈرز بند ہیں ({hours_display} PKT)۔ شام 6 بجے کے بعد آرڈر کنفرم کیا جا سکتا ہے۔"
+        ]
+      }
+    },
+    "delivery_policy": {
+      "en": [
+        "Delivery is FREE within {free_radius_km} km of our branch ({branch_address}). Beyond {free_radius_km} km, it costs PKR {per_km_fee} per extra km up to a {max_km} km maximum radius. {eta_text}"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Hamari shop ({branch_address}) se {free_radius_km} km ke andar delivery bilkul FREE hai. {free_radius_km} km ke baad har extra km par PKR {per_km_fee} lagta hai (zyada se zyada {max_km} km tak delivery hoti hai). {eta_text}"
+        ],
+        "urdu_script": [
+          "ہماری برانچ سے {free_radius_km} کلومیٹر کے اندر ڈلیوری مفت ہے۔ اس کے بعد {max_km} کلومیٹر تک فی اضافی کلومیٹر {per_km_fee} روپے چارجز ہیں۔ اندازاً وقت {eta_text}۔"
+        ]
+      }
+    },
+    "payment_policy": {
+      "en": [
+        "We accept {payment_methods}. COD orders under PKR {cod_threshold} have a PKR {cod_fee} COD fee (waived at PKR {cod_threshold}+ and on all online transfers). {payment_verification_note} {order_payment_status_note}"
+      ],
+      "ur": {
+        "roman_urdu": [
+          "Aap Cash on Delivery (COD), EasyPaisa ya JazzCash se pay kar sakte hain (number: {phone_local}). Agar COD order PKR {cod_threshold} se kam ho to PKR {cod_fee} COD fee lagti hai; {cod_threshold}+ aur online transfer par COD fee bilkul maaf hai. {payment_verification_note} {order_payment_status_note}"
+        ],
+        "urdu_script": [
+          "آپ کیش آن ڈلیوری (COD) یا ایزی پیسہ / جاز کیش (نمبر: {phone_local}) کے ذریعے ادائیگی کر سکتے ہیں۔ {cod_threshold} روپے سے کم COD پر {cod_fee} روپے فیس ہے۔ {payment_verification_note}"
+        ]
+      }
+    },
+    "shop_info_hours_location": {
+      "en": [
+        "{shop_name} is located at {branch_address}. Open {hours_display} PKT ({shop_status_label}). Phone & WhatsApp: {phone_local}."
+      ],
+      "ur": {
+        "roman_urdu": [
+          "{shop_name} ka address hai: {branch_address}. Timings: {hours_display} PKT ({shop_status_label}). Phone aur WhatsApp: {phone_local}."
+        ],
+        "urdu_script": [
+          "عامر فاسٹ فوڈ کا پتہ: {branch_address}۔ اوقاتِ کار: روزانہ شام 6 بجے سے رات 2 بجے تک ({shop_status_label})۔ رابطہ نمبر: {phone_local}۔"
+        ]
+      }
+    },
+    "order_track_cancel_complaint": {
+      "en": [
+        "{authorized_order_status_summary} Policy note: {cancellation_policy} For missing or wrong items or urgent help, please call {phone_local}."
+      ],
+      "ur": {
+        "roman_urdu": [
+          "{authorized_order_status_summary} Rule: Order sirf tab online cancel ho sakta hai jab status 'Order Received' ho. Preparation shuru hone par {phone_local} par call karein. Agar koi item missing ya ghalat ho to foran {phone_local} par rabta karein."
+        ],
+        "urdu_script": [
+          "{authorized_order_status_summary} آن لائن آرڈر صرف 'Order Received' مرحلے پر منسوخ ہو سکتا ہے۔ کچن میں تیاری شروع ہونے کے بعد یا کسی غلط/کم آئٹم کی صورت میں فوری {phone_local} پر کال کریں۔"
+        ]
+      }
+    }
+  }
+}

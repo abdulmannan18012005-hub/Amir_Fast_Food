@@ -1,0 +1,149 @@
+{
+  "manifest_version": "1.0.0",
+  "retrieved_at_utc": "2026-11-30T19:03:05Z",
+  "restaurant_identity": {
+    "name": "Amir Fast Food",
+    "branch_area": "Kakazai, Lahore",
+    "address": "Post Office Mansoora, Anwar Market, Peco Road, Kakazai, Lahore, 54000",
+    "coordinates": {
+      "lat": 31.499767,
+      "lng": 74.259939
+    },
+    "phone_display": "+92 301 4265785",
+    "phone_local": "0301 4265785",
+    "whatsapp": "923014265785",
+    "timezone": "Asia/Karachi (PKT, UTC+5)",
+    "opening_hours_daily": "6:00 PM - 2:00 AM",
+    "estimated_delivery_time": "30-40 minutes, depending on distance and order volume",
+    "max_orders_per_device_per_day": 20
+  },
+  "website_sources_inspected": [
+    {
+      "url": "https://amir-fast-food.vercel.app/",
+      "http_status": 200,
+      "extracted_facts": [
+        "Hero tagline, Kakazai Lahore badge, Estimated 30-40 mins, 8 categories, highlights, live open/closed hours status"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/menu",
+      "http_status": 200,
+      "extracted_facts": [
+        "All categories, product cards, compare-at pricing, search"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/locations",
+      "http_status": 200,
+      "extracted_facts": [
+        "Post Office Mansoora, Anwar Market, Peco Road, Kakazai, Lahore, 54000; Every day 6:00 PM - 2:00 AM; +92 301 4265785; Google Maps directions"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/terms",
+      "http_status": 200,
+      "extracted_facts": [
+        "Hours 6:00 PM - 2:00 AM PKT; 15 km max delivery radius; free delivery within 5 km; PKR 100/extra km beyond 5 km up to 15 km; COD PKR 100 fee when subtotal < PKR 1000, free >= PKR 1000 and for all online transfers; EasyPaisa/JazzCash manual TID transfer verified before prep; online cancellation allowed only while Order Received; call 0301 4265785 once preparation starts; AmirBot does not place order until customer presses Confirm & place order"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/privacy",
+      "http_status": 200,
+      "extracted_facts": [
+        "Collects name, phone, address, optional email, order items/TID, optional GPS pin; client cart in localStorage, AmirBot session messages in sessionStorage. Note: Section 4 currently still lists Groq and must be updated to self-hosted Python ML in Phase 6"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/cart",
+      "http_status": 200,
+      "extracted_facts": [
+        "Client-side cart + delivery rules summary"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/checkout",
+      "http_status": 200,
+      "extracted_facts": [
+        "Six-step checkout & authoritative server price/distance/fee calculation"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/chat",
+      "http_status": 200,
+      "extracted_facts": [
+        "Launches AmirBotDrawer UI"
+      ]
+    },
+    {
+      "url": "https://amir-fast-food.vercel.app/llms.txt",
+      "http_status": 200,
+      "extracted_facts": [
+        "Matches shop.ts, /terms, and /locations cleanly"
+      ]
+    }
+  ],
+  "supabase_tables_inspected": {
+    "categories": {
+      "status": "present",
+      "row_count": 8,
+      "authoritative_for": "Category IDs, names, slugs, sort order",
+      "refresh_ttl_seconds": 30
+    },
+    "menu_items": {
+      "status": "present",
+      "row_count": 80,
+      "notes": "All 80 current rows have is_available=true and variants=null/empty; sizes like Small/Medium/Large/0.5L/1.5L/2.25L are modeled as distinct items. 20 Deals (Deal 1..Deal 20) store itemized contents in description.",
+      "authoritative_for": "Menu item UUIDs, names, prices, original_price, availability, descriptions, variants",
+      "refresh_ttl_seconds": 30
+    },
+    "restaurant_knowledge": {
+      "status": "present",
+      "row_count": 3,
+      "titles_present": [
+        "highlight_images",
+        "highlights",
+        "category_images"
+      ],
+      "optional_titles": [
+        "archived_menu_item_ids",
+        "menu_item_meta"
+      ],
+      "authoritative_for": "Highlights showcase, archived menu exclusions, fallback metadata",
+      "refresh_ttl_seconds": 30
+    },
+    "site_layout_content": {
+      "status": "present",
+      "row_count": 1,
+      "authoritative_for": "Published dynamic CMS copy, header/footer links, locations copy, legal text",
+      "refresh_ttl_seconds": 30
+    },
+    "app_settings": {
+      "status": "absent_PGRST205",
+      "notes": "Table does not exist in current Supabase schema; business constants reside in src/lib/shop.ts and site_layout_content."
+    },
+    "orders": {
+      "status": "present_capability_gated",
+      "authoritative_for": "Live order status, rider assignment, cancellation reason, payment review status (ONLY returned when tracking/cancellation capability token matches SHA-256 hash)",
+      "refresh_ttl_seconds": 0
+    }
+  },
+  "conflict_audit": {
+    "conflicts_found": [
+      {
+        "area": "Privacy Policy Section 4 & vercel.json CSP",
+        "detail": "Live /privacy and defaultSiteLayout currently disclose Groq as AI provider and vercel.json allows https://api.groq.com. Once user approves Phase 6 cutover, update Privacy text and CSP."
+      },
+      {
+        "area": "AmirBot SHOW_CART action handler",
+        "detail": "Server action protocol defines SHOW_CART, while AmirBotDrawer executeActions handles PROPOSE_ADD, ADD_ITEM, SET_QTY, REMOVE_ITEM, CLEAR_CART, GO_STEP, OPEN_MENU, TRACK_ORDER cleanly. Python API should both include full live cart summary in reply text and emit SHOW_CART."
+      }
+    ],
+    "policy_consistency": "No price, fee, radius, hours, or cancellation rule conflicts found between live website, shop.ts, pricing.ts, and llms.txt."
+  },
+  "never_static_rules": [
+    "Never freeze menu prices, original_price, deals, or stock availability into model weights or static JSON templates.",
+    "Always query live Supabase menu_items + archived_menu_item_ids (with <=30s cache or admin invalidation) before quoting prices or proposing cart actions.",
+    "Always verify SHA-256 capability token before exposing active order status or payment review state.",
+    "Always rely on server-side checkout (process_order_v3 / process_order_v2) as final authority for totals and order creation."
+  ]
+}

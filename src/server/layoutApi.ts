@@ -272,15 +272,43 @@ async function persistLayoutStorage(params: {
   return { updatedAt: nowIso, publishedAt: params.markPublished ? nowIso : null, storageMode: 'knowledge' };
 }
 
+const LAYOUT_CACHE_TTL_MS = 15000;
+let _publishedLayoutCache: { data: SiteLayoutConfig; expiresAt: number } | null = null;
+let _publishedLayoutInFlight: Promise<SiteLayoutConfig> | null = null;
+
+export function invalidatePublishedLayoutCache(): void {
+  _publishedLayoutCache = null;
+  _publishedLayoutInFlight = null;
+}
+
 export const getPublishedLayoutFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<SiteLayoutConfig> => {
-    try {
-      const state = await readLayoutStorage();
-      return state.published;
-    } catch (err) {
-      console.error('[getPublishedLayoutFn] fallback to default:', err);
-      return mergeWithLayoutDefaults(DEFAULT_SITE_LAYOUT);
+    const now = Date.now();
+    if (_publishedLayoutCache && now < _publishedLayoutCache.expiresAt) {
+      return _publishedLayoutCache.data;
     }
+    if (_publishedLayoutInFlight) {
+      return _publishedLayoutInFlight;
+    }
+
+    const req = (async () => {
+      try {
+        const state = await readLayoutStorage();
+        _publishedLayoutCache = {
+          data: state.published,
+          expiresAt: Date.now() + LAYOUT_CACHE_TTL_MS,
+        };
+        return state.published;
+      } catch (err) {
+        console.error('[getPublishedLayoutFn] fallback to default:', err);
+        return mergeWithLayoutDefaults(DEFAULT_SITE_LAYOUT);
+      } finally {
+        _publishedLayoutInFlight = null;
+      }
+    })();
+
+    _publishedLayoutInFlight = req;
+    return req;
   }
 );
 
@@ -334,6 +362,7 @@ export const publishLayoutFn = createServerFn({ method: 'POST' })
         published: toPublish,
         markPublished: true,
       });
+      invalidatePublishedLayoutCache();
       return {
         draft: toPublish,
         published: toPublish,
@@ -371,6 +400,9 @@ export const resetLayoutPageDefaultFn = createServerFn({ method: 'POST' })
         published: nextPublished,
         markPublished: publishNow,
       });
+      if (publishNow) {
+        invalidatePublishedLayoutCache();
+      }
       return {
         draft: nextDraft,
         published: nextPublished,

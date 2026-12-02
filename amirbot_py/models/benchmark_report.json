@@ -1,0 +1,66 @@
+{
+  "cold_boot_ms": 7241.8,
+  "rss_memory_mb": {
+    "idle_after_load": 164.07,
+    "after_concurrency_load": 179.98
+  },
+  "sequential_30_requests": {
+    "p50_ms": 38.1,
+    "p95_ms": 46.8,
+    "max_ms": 108.45
+  },
+  "concurrent_tiers": [
+    {
+      "concurrency": 10,
+      "success_count": 10,
+      "error_count": 0,
+      "wall_seconds": 0.574,
+      "rps": 17.43,
+      "p50_ms": 438.17,
+      "p95_ms": 494.62,
+      "p99_ms": 528.29,
+      "max_ms": 536.71
+    },
+    {
+      "concurrency": 25,
+      "success_count": 25,
+      "error_count": 0,
+      "wall_seconds": 1.029,
+      "rps": 24.29,
+      "p50_ms": 947.39,
+      "p95_ms": 980.57,
+      "p99_ms": 990.25,
+      "max_ms": 992.92
+    },
+    {
+      "concurrency": 50,
+      "success_count": 50,
+      "error_count": 0,
+      "wall_seconds": 2.275,
+      "rps": 21.98,
+      "p50_ms": 1746.28,
+      "p95_ms": 2100.55,
+      "p99_ms": 2132.75,
+      "max_ms": 2133.72
+    },
+    {
+      "concurrency": 100,
+      "success_count": 100,
+      "error_count": 0,
+      "wall_seconds": 1.707,
+      "rps": 58.57,
+      "p50_ms": 1580.6,
+      "p95_ms": 1623.77,
+      "p99_ms": 1640.85,
+      "max_ms": 1662.98
+    }
+  ],
+  "footprint": {
+    "model_bundle_mb": 2.251,
+    "app_code_mb": 0.17,
+    "datasets_mb": 0.43,
+    "total_site_packages_mb": 281.27,
+    "runtime_only_site_packages_mb": 257.05,
+    "estimated_deploy_bundle_uncompressed_mb": 259.57
+  }
+}

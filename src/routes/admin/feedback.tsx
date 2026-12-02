@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { seo } from '../../lib/seo';
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect, useTransition, useRef } from 'react';
 import { 
   Star, MessageSquareHeart, Search, Calendar, RefreshCcw, 
   Filter, ThumbsUp, AlertTriangle, ChevronLeft, ChevronRight, 
@@ -110,7 +110,14 @@ function AdminFeedbackPage() {
     }
   };
 
-  const fetchFeedback = async (showRefreshIndicator = false) => {
+  const inFlightRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
+  const fetchFeedback = async (showRefreshIndicator = false, force = false) => {
+    if (inFlightRef.current && !force) return;
+    inFlightRef.current = true;
+    const seq = ++fetchSeqRef.current;
+
     if (showRefreshIndicator) {
       setIsRefreshing(true);
     } else {
@@ -128,6 +135,7 @@ function AdminFeedbackPage() {
         pageSize: 15,
       });
 
+      if (seq !== fetchSeqRef.current) return;
       if (res.success) {
         setItems(res.items || []);
         setStats(res.stats || { totalCount: 0, averageRating: 0, fiveStarCount: 0, lowRatingCount: 0 });
@@ -138,15 +146,20 @@ function AdminFeedbackPage() {
         setErrorMsg(res.error || 'Failed to fetch customer feedback.');
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Error communicating with server.');
+      if (seq === fetchSeqRef.current) {
+        setErrorMsg(err?.message || 'Error communicating with server.');
+      }
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      if (seq === fetchSeqRef.current) {
+        inFlightRef.current = false;
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchFeedback();
+    fetchFeedback(false, true);
   }, [appliedSearch, ratingFilter, dateFilter, sortOrder, page]);
 
   // Debounced live search sync so typing or clearing restores results reliably
@@ -160,15 +173,34 @@ function AdminFeedbackPage() {
     return () => clearTimeout(t);
   }, [searchQuery, appliedSearch]);
 
-  // Periodic background sync when tab is active
+  // Periodic background sync when tab is active (stable interval without isLoading dep churn)
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible' && page === 1 && !isLoading) {
-        fetchFeedback(true);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const startPoll = () => {
+      if (timer) clearInterval(timer);
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      timer = setInterval(() => {
+        if (document.visibilityState === 'visible' && page === 1 && !inFlightRef.current) {
+          fetchFeedback(true);
+        }
+      }, 20000);
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        if (page === 1 && !inFlightRef.current) fetchFeedback(true);
+        startPoll();
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
       }
-    }, 20000);
-    return () => clearInterval(timer);
-  }, [appliedSearch, ratingFilter, dateFilter, sortOrder, page, isLoading]);
+    };
+    startPoll();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [appliedSearch, ratingFilter, dateFilter, sortOrder, page]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

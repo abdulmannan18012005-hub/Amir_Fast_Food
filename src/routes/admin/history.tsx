@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { seo } from '../../lib/seo';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { getCompletedOrdersFn } from '../../server/order';
 import { ChefHat, Search, Calendar, RefreshCcw, X } from 'lucide-react';
 import { PinGate } from '../../components/admin/PinGate';
@@ -41,10 +41,17 @@ function AdminHistoryPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
 
-  const fetchOrders = async () => {
+  const inFlightRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
+  const fetchOrders = async (force = false) => {
+    if (inFlightRef.current && !force) return;
+    inFlightRef.current = true;
+    const seq = ++fetchSeqRef.current;
     setIsLoading(true);
     try {
       const res = await adminCall(getCompletedOrdersFn, { date: dateFilter, search: searchQuery, status: statusFilter, page, pageSize: 25 });
+      if (seq !== fetchSeqRef.current) return;
       setOrders(res.orders || []);
       setTotalCount(res.totalCount || 0);
       if ((res as any).summary) {
@@ -52,29 +59,46 @@ function AdminHistoryPage() {
       }
       setRefreshError(false);
     } catch {
-      setRefreshError(true);
+      if (seq === fetchSeqRef.current) setRefreshError(true);
     } finally {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) {
+        inFlightRef.current = false;
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      fetchOrders();
+      fetchOrders(true);
     }, searchQuery ? 300 : 0);
     return () => window.clearTimeout(t);
   }, [dateFilter, statusFilter, page, searchQuery]);
 
   useEffect(() => {
-    const poll = setInterval(() => {
-      if (document.visibilityState === 'visible' && page === 1) fetchOrders();
-    }, 15000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible' && page === 1) fetchOrders();
+    let poll: ReturnType<typeof setInterval> | null = null;
+    const startPoll = () => {
+      if (poll) clearInterval(poll);
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      poll = setInterval(() => {
+        if (document.visibilityState === 'visible' && page === 1 && !inFlightRef.current) {
+          fetchOrders();
+        }
+      }, 15000);
     };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        if (page === 1) fetchOrders();
+        startPoll();
+      } else if (poll) {
+        clearInterval(poll);
+        poll = null;
+      }
+    };
+    startPoll();
     document.addEventListener('visibilitychange', onVis);
     return () => {
-      clearInterval(poll);
+      if (poll) clearInterval(poll);
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [dateFilter, statusFilter, page, searchQuery]);
@@ -140,7 +164,7 @@ function AdminHistoryPage() {
           </select>
           
           <button 
-            onClick={fetchOrders}
+            onClick={() => fetchOrders(true)}
             className={`p-2 rounded-lg transition-colors ${isDark ? 'bg-slate-700 hover:bg-slate-600 text-white' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
             title="Refresh"
           >

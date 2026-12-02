@@ -101,7 +101,19 @@ function KitchenKDS() {
   const consecutiveFailuresRef = useRef<number>(0);
   const lastSuccessTimeRef = useRef<number>(Date.now());
   const pollTimerRef = useRef<any>(null);
+  const wakeCoalesceRef = useRef<any>(null);
   const isPollingRef = useRef<boolean>(false);
+  const knownVersionRef = useRef<string | null>(null);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  const connStatusRef = useRef<'live' | 'reconnecting' | 'offline'>('live');
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    connStatusRef.current = connStatus;
+  }, [connStatus]);
 
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -213,30 +225,66 @@ function KitchenKDS() {
 
   const scheduleNextPoll = (delayMs: number) => {
     if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-    pollTimerRef.current = setTimeout(runPoll, delayMs);
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+      return; // Pause background timer when tab is hidden; visibilitychange resumes immediately
+    }
+    pollTimerRef.current = setTimeout(() => {
+      runPoll(false);
+    }, delayMs);
   };
 
-  const runPoll = async () => {
+  const runPoll = async (forceFull = false) => {
     if (isPollingRef.current) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-      scheduleNextPoll(5000);
       return;
     }
     isPollingRef.current = true;
     try {
-      const data = await adminCall(getKitchenOrders);
+      const firstBatch: any = await adminCall(getKitchenOrders, {
+        supportsDelta: true,
+        knownVersion: forceFull ? null : knownVersionRef.current,
+        limit: 200,
+        offset: 0,
+      });
       lastSuccessTimeRef.current = Date.now();
       consecutiveFailuresRef.current = 0;
       setConnStatus('live');
-      
-      const nowStr = new Date().toLocaleTimeString('en-GB');
-      setLastUpdatedTime(nowStr);
+      setLastUpdatedTime(new Date().toLocaleTimeString('en-GB'));
 
-      const newOrders = Array.isArray(data) ? data : [];
+      if (firstBatch && !Array.isArray(firstBatch) && firstBatch.unchanged) {
+        knownVersionRef.current = firstBatch.version || knownVersionRef.current;
+        scheduleNextPoll(5000);
+        return;
+      }
+
+      let newOrders: any[] = [];
+      if (Array.isArray(firstBatch)) {
+        newOrders = firstBatch;
+      } else if (firstBatch) {
+        knownVersionRef.current = firstBatch.version || null;
+        newOrders = Array.isArray(firstBatch.orders) ? [...firstBatch.orders] : [];
+        let hasMore = Boolean(firstBatch.hasMore);
+        let offset = 200;
+        let safetyPages = 0;
+        while (hasMore && safetyPages < 4) {
+          safetyPages += 1;
+          const nextBatch: any = await adminCall(getKitchenOrders, {
+            supportsDelta: true,
+            knownVersion: null,
+            limit: 200,
+            offset,
+          });
+          const batchOrders = Array.isArray(nextBatch?.orders) ? nextBatch.orders : [];
+          newOrders.push(...batchOrders);
+          hasMore = Boolean(nextBatch?.hasMore) && batchOrders.length > 0;
+          offset += 200;
+        }
+      }
+
       const newIds = new Set(newOrders.map((o: any) => o.id));
       const newlyArrived = newOrders.filter((o: any) => !prevOrderIdsRef.current.has(o.id));
       
-      if (prevOrderIdsRef.current.size > 0 && newlyArrived.length > 0 && soundEnabled) {
+      if (prevOrderIdsRef.current.size > 0 && newlyArrived.length > 0 && soundEnabledRef.current) {
         playKitchenDing();
       }
       prevOrderIdsRef.current = newIds;
@@ -248,7 +296,7 @@ function KitchenKDS() {
       const isOffline = consecutiveFailuresRef.current >= 3 || timeSinceSuccess >= 20000;
       
       if (isOffline) {
-        if (connStatus !== 'offline' && soundEnabled) {
+        if (connStatusRef.current !== 'offline' && soundEnabledRef.current) {
           playKitchenDing();
         }
         setConnStatus('offline');
@@ -264,29 +312,36 @@ function KitchenKDS() {
   };
 
   useEffect(() => {
-    runPoll();
+    runPoll(true);
 
-    const onOnline = () => {
-      runPoll();
+    const scheduleWake = () => {
+      if (document.visibilityState !== 'visible') {
+        if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+        return;
+      }
+      if (wakeCoalesceRef.current) clearTimeout(wakeCoalesceRef.current);
+      wakeCoalesceRef.current = setTimeout(() => {
+        if (document.visibilityState === 'visible') {
+          runPoll(false);
+        }
+      }, 200);
     };
     const onOffline = () => {
       setConnStatus('offline');
     };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') runPoll();
-    };
 
-    window.addEventListener('online', onOnline);
+    window.addEventListener('online', scheduleWake);
     window.addEventListener('offline', onOffline);
-    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', scheduleWake);
 
     return () => {
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-      window.removeEventListener('online', onOnline);
+      if (wakeCoalesceRef.current) clearTimeout(wakeCoalesceRef.current);
+      window.removeEventListener('online', scheduleWake);
       window.removeEventListener('offline', onOffline);
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', scheduleWake);
     };
-  }, [soundEnabled]);
+  }, []);
 
   // Repeat ding for received orders
   useEffect(() => {

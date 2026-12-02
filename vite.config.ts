@@ -14,6 +14,6 @@ export default defineConfig({
     viteReact(),
   ],
   build: {
-    sourcemap: true,
+    sourcemap: process.env.VITE_SOURCEMAP === 'true',
   },
 });

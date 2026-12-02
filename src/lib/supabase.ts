@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl = typeof process !== 'undefined' && process.env.VITE_SUPABASE_URL 
   ? process.env.VITE_SUPABASE_URL 
@@ -35,17 +35,25 @@ export const supabaseBrowser = createClient(
   getSsrOptions()
 );
 
+let _serverClient: SupabaseClient<any> | null = null;
+let _serverKey: string | null = null;
+
 // Server client (requires service role key, DO NOT EXPOSE TO BROWSER)
-export const getSupabaseServer = () => {
+export const getSupabaseServer = (): SupabaseClient<any> => {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceRoleKey) {
     throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY environment variable on server');
   }
-  return createClient(supabaseUrl || '', serviceRoleKey, {
+  if (_serverClient && _serverKey === serviceRoleKey) {
+    return _serverClient;
+  }
+  _serverClient = createClient<any>(supabaseUrl || '', serviceRoleKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
     ...getSsrOptions()
   });
+  _serverKey = serviceRoleKey;
+  return _serverClient;
 };

@@ -7,10 +7,15 @@ import { requireAdmin, verifyAdminPin, getClientIp, timingSafeCompare } from './
 import { checkRateLimit } from './rateLimit';
 import { isValidTransition, OrderStatus, ORDER_STATUSES } from '../lib/orderStatus';
 import { sendOrderPush, sendAdminOrderPush } from './push';
-import { getShopStatus } from '../lib/shop';
+import { getShopStatus, MAX_ORDERS_PER_DEVICE_PER_DAY } from '../lib/shop';
 import { normalizeName, normalizePhone, normalizeAddress, normalizeTid, validateTid } from '../lib/orderValidation';
 import { sanitizeAdminSearchTerm, findOrderIdsByHexFragment, buildSafeOrderOrClause } from './adminSearch';
-import { consumeDeviceDailyOrder, releaseDeviceDailyOrder, type DeviceOrderQuotaHandle } from './deviceLimit';
+import {
+  consumeDeviceDailyOrder,
+  releaseDeviceDailyOrder,
+  resolveDeviceQuotaContext,
+  type DeviceOrderQuotaHandle,
+} from './deviceLimit';
 import crypto from 'crypto';
 
 function verifyTokenHash(rawToken: string | undefined, storedHash: string | null | undefined): boolean {
@@ -107,15 +112,20 @@ export const createOrder = createServerFn({ method: "POST" })
       throw new UserFacingError("Delivery address must be between 10 and 300 characters.", "validation");
     }
 
-    // Burst flood protection (well above the 20/day per-device limit so multi-device households and NAT IPs are never falsely blocked)
+    // Burst flood protection (parallelized across phone/IP/addr to save 2 DB round-trips)
     const addrHash = crypto.createHash('sha256').update(addrStr.toLowerCase()).digest('hex').slice(0, 24);
-    if (!(await checkRateLimit(phoneNormal, 'order_phone', 60, 600000))) {
+    const [phoneAllowed, ipAllowed, addrAllowed] = await Promise.all([
+      checkRateLimit(phoneNormal, 'order_phone', 60, 600000),
+      checkRateLimit(ip, 'order_ip', 150, 600000),
+      checkRateLimit(addrHash, 'order_addr', 60, 600000),
+    ]);
+    if (!phoneAllowed) {
       throw new UserFacingError("Too many orders from this phone number. Please try again later.", "rate_limited");
     }
-    if (!(await checkRateLimit(ip, 'order_ip', 150, 600000))) {
+    if (!ipAllowed) {
       throw new UserFacingError("Too many orders from this network. Please try again in a few minutes.", "rate_limited");
     }
-    if (!(await checkRateLimit(addrHash, 'order_addr', 60, 600000))) {
+    if (!addrAllowed) {
       throw new UserFacingError("Too many orders for this address. Please try again later.", "rate_limited");
     }
 
@@ -124,22 +134,37 @@ export const createOrder = createServerFn({ method: "POST" })
     }
 
     let normalizedTrx = '';
+    const trimmedIdemp = payload.idempotencyKey?.trim() || null;
     if (payload.paymentMethod === 'online_transfer') {
       normalizedTrx = normalizeTid(payload.paymentTrxId || '');
       if (!validateTid(normalizedTrx).valid) {
         throw new UserFacingError("Please enter the Transaction ID exactly as shown in your EasyPaisa/JazzCash payment confirmation.", "validation");
       }
+    }
 
-      // Check duplicate active TID across non-canceled orders (allowing same-idempotencyKey retries to hit process_order_v2 cleanly)
-      const trimmedIdemp = payload.idempotencyKey?.trim() || null;
-      const { data: existingTrx } = await supabase
-        .from('orders')
-        .select('id, idempotency_key')
-        .eq('payment_method', 'online_transfer')
-        .neq('status', 'canceled')
-        .ilike('payment_trx_id', normalizedTrx)
-        .limit(3);
+    // 2. Fetch live prices & verify duplicate TID in parallel when online_transfer
+    const itemIds = payload.items.map(i => i.menu_item_id);
+    const menuPromise = supabase
+      .from('menu_items')
+      .select('id, name, price, is_available, variants')
+      .in('id', itemIds);
 
+    const tidPromise = payload.paymentMethod === 'online_transfer'
+      ? supabase
+          .from('orders')
+          .select('id, idempotency_key')
+          .eq('payment_method', 'online_transfer')
+          .neq('status', 'canceled')
+          .ilike('payment_trx_id', normalizedTrx)
+          .limit(3)
+      : Promise.resolve({ data: null as any });
+
+    const [{ data: menuData, error: menuErr }, { data: existingTrx }] = await Promise.all([
+      menuPromise,
+      tidPromise,
+    ]);
+
+    if (payload.paymentMethod === 'online_transfer') {
       const hasConflictTid = (existingTrx || []).some(
         (row: any) => !trimmedIdemp || row.idempotency_key !== trimmedIdemp
       );
@@ -151,12 +176,6 @@ export const createOrder = createServerFn({ method: "POST" })
       }
     }
 
-    // 2. Fetch prices from DB to prevent client tampering & verify snapshot
-    const itemIds = payload.items.map(i => i.menu_item_id);
-    const { data: menuData, error: menuErr } = await supabase
-      .from('menu_items')
-      .select('id, name, price, is_available, variants')
-      .in('id', itemIds);
     if (menuErr || !menuData) { console.error('[Database Menu Error]:', menuErr); throw new UserFacingError('Failed to verify menu items.'); }
     const menuMap = new Map(menuData.map((m: any) => [m.id, m]));
 
@@ -294,14 +313,14 @@ export const createOrder = createServerFn({ method: "POST" })
       }
     }
 
-    // 3d. Enforce 20 orders/device/day (PKT calendar day) after all validation & idempotency pre-checks pass
-    deviceQuotaHandle = await consumeDeviceDailyOrder(checkNow);
+    // 3d. Resolve signed device identity & fallback context BEFORE DB order write
+    const quotaCtx = await resolveDeviceQuotaContext(checkNow);
 
-    // 4. Atomic all-or-nothing order creation via process_order_v2
+    // 4. Atomic single-transaction order creation + device quota via process_order_v3
+    //    (automatically falls back to consumeDeviceDailyOrder + process_order_v2 if Migration 06 is pending)
     const p_email = payload.customerEmail?.trim() || '';
     const paymentReviewStatus = payload.paymentMethod === 'online_transfer' ? 'pending' : 'not_required';
-
-    const { data: rpcResult, error: rpcErr } = await supabase.rpc('process_order_v2', {
+    const orderParams = {
       p_user_id: null,
       p_total: computedSubtotal,
       p_delivery_fee: finalDeliveryFee,
@@ -323,16 +342,45 @@ export const createOrder = createServerFn({ method: "POST" })
       p_phone: phoneNormal,
       p_email: p_email,
       p_address: addrStr,
-      p_items: dbItems
+      p_items: dbItems,
+    };
+
+    let rpcResult: any = null;
+    let rpcErr: any = null;
+
+    const v3Attempt = await supabase.rpc('process_order_v3', {
+      ...orderParams,
+      p_device_key: quotaCtx.deviceKey,
+      p_fallback_key: quotaCtx.fallbackKey,
+      p_day_pkt: quotaCtx.dayKey,
+      p_device_limit: MAX_ORDERS_PER_DEVICE_PER_DAY,
+      p_enforce_fallback: quotaCtx.enforceFallbackCap,
+      p_quota_expires_at: quotaCtx.expiresAtIso,
     });
 
+    const v3Code = String(v3Attempt.error?.code || '');
+    const v3Msg = String(v3Attempt.error?.message || '').toLowerCase();
+    const isV3Missing =
+      Boolean(v3Attempt.error) &&
+      (v3Code === '42883' || v3Code === 'PGRST202' || v3Msg.includes('process_order_v3'));
+
+    if (!isV3Missing) {
+      rpcResult = v3Attempt.data;
+      rpcErr = v3Attempt.error;
+    } else {
+      deviceQuotaHandle = await consumeDeviceDailyOrder(checkNow, quotaCtx);
+      const v2Attempt = await supabase.rpc('process_order_v2', orderParams);
+      rpcResult = v2Attempt.data;
+      rpcErr = v2Attempt.error;
+    }
+
     if (rpcErr) {
-      console.error('[createOrder] process_order_v2 error:', rpcErr);
+      console.error('[createOrder] process_order RPC error:', rpcErr);
       const errCode = String(rpcErr.code || '');
       const errMsg = String(rpcErr.message || '').toLowerCase();
       if (errCode === '42883' || errCode === 'PGRST202' || errMsg.includes('process_order_v2')) {
         throw new UserFacingError(
-          'Database order migration is required. Please apply the latest process_order_v2 migration in Supabase.',
+          'Database order migration is required. Please apply the latest process_order migration in Supabase.',
           'db_migration_needed'
         );
       }
@@ -340,6 +388,9 @@ export const createOrder = createServerFn({ method: "POST" })
     }
 
     const rpcStatus = (rpcResult as any)?.status;
+    if (rpcStatus === 'device_limit_reached') {
+      throw new UserFacingError(quotaCtx.limitMessage, 'device_limit_reached');
+    }
     if (rpcStatus === 'tid_duplicate') {
       throw new UserFacingError(
         "This Transaction ID has already been used for another order. Please check the ID, or call us on 0301 4265785.",
@@ -353,6 +404,11 @@ export const createOrder = createServerFn({ method: "POST" })
       );
     }
     if (rpcStatus === 'idempotent_hit' && (rpcResult as any)?.order_id) {
+      if (deviceQuotaHandle) {
+        // Fallback v2 path reserved a slot before v2 noticed the concurrent idempotent duplicate — release it cleanly.
+        await releaseDeviceDailyOrder(deviceQuotaHandle).catch(() => {});
+        deviceQuotaHandle = null;
+      }
       const existingOrderId = String((rpcResult as any).order_id);
       if (supportsDeterministicRecovery) {
         const { data: existingOrd } = await supabase
@@ -760,20 +816,76 @@ export const getCompletedOrdersFn = createServerFn({ method: "POST" })
     };
   });
 
+const KITCHEN_ORDER_SELECT =
+  'id, status, created_at, status_changed_at, customer_name, customer_phone, delivery_address, distance_km, total_amount, delivery_fee, payment_method, payment_trx_id, payment_review_status, payment_verified_at, rider_name, rider_phone, order_items(id, order_id, menu_item_id, quantity, unit_price, selected_variants, menu_items(name))';
+
 export const getKitchenOrders = createServerFn({ method: "POST" })
-  .validator((d: { pin?: string; token?: string }) => d)
+  .validator((d: {
+    pin?: string;
+    token?: string;
+    supportsDelta?: boolean;
+    knownVersion?: string | null;
+    limit?: number;
+    offset?: number;
+  }) => d)
   .handler(async ({ data }) => {
     await requireAdmin(data.token || data.pin);
     const supabase = getSupabaseServer();
-    
+    const safeLimit = Math.min(200, Math.max(1, Number(data.limit) || 200));
+    const safeOffset = Math.max(0, Number(data.offset) || 0);
+
+    if (data.supportsDelta) {
+      // Lightweight scalar fingerprint query before doing any line-item JOIN
+      const { data: metaRows, error: metaError } = await supabase
+        .from('orders')
+        .select('id, status, status_changed_at, payment_review_status, payment_verified_at')
+        .in('status', ['received', 'preparing', 'out_for_delivery'])
+        .order('created_at', { ascending: true })
+        .limit(500);
+
+      if (metaError) throw new Error(metaError.message);
+
+      const digestInput = (metaRows || [])
+        .map((r: any) => `${r.id}:${r.status}:${r.status_changed_at || ''}:${r.payment_review_status || ''}:${r.payment_verified_at || ''}`)
+        .join('|');
+      const version = crypto.createHash('sha1').update(digestInput).digest('hex').slice(0, 16);
+
+      if (safeOffset === 0 && data.knownVersion && data.knownVersion === version) {
+        return {
+          unchanged: true,
+          version,
+          orders: [],
+          hasMore: false,
+        };
+      }
+
+      const { data: rows, error } = await supabase
+        .from('orders')
+        .select(KITCHEN_ORDER_SELECT)
+        .in('status', ['received', 'preparing', 'out_for_delivery'])
+        .order('created_at', { ascending: true })
+        .range(safeOffset, safeOffset + safeLimit);
+
+      if (error) throw new Error(error.message);
+      const list = rows || [];
+      return {
+        unchanged: false,
+        version,
+        orders: list.slice(0, safeLimit),
+        hasMore: list.length > safeLimit,
+      };
+    }
+
+    // Legacy array response shape (still safely column-projected & bounded)
     const { data: orders, error } = await supabase
       .from('orders')
-      .select('*, order_items(*, menu_items(name))')
+      .select(KITCHEN_ORDER_SELECT)
       .in('status', ['received', 'preparing', 'out_for_delivery'])
-      .order('created_at', { ascending: true });
-      
+      .order('created_at', { ascending: true })
+      .limit(500);
+
     if (error) throw new Error(error.message);
-    return orders;
+    return orders || [];
   });
 
 export const getPublicOrders = createServerFn({ method: "POST" })

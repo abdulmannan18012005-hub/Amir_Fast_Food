@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { seo } from '../../lib/seo';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   PinGate 
 } from '../../components/admin/PinGate';
@@ -79,7 +79,13 @@ function AdminCancellationsPage() {
   const [refundTrxRef, setRefundTrxRef] = useState('');
   const [paidAdminNote, setPaidAdminNote] = useState('');
 
-  const fetchCancellations = async () => {
+  const inFlightRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
+  const fetchCancellations = async (force = false) => {
+    if (inFlightRef.current && !force) return;
+    inFlightRef.current = true;
+    const seq = ++fetchSeqRef.current;
     setIsLoading(true);
     setActionError('');
     try {
@@ -89,34 +95,57 @@ function AdminCancellationsPage() {
         page,
         pageSize: 20
       });
+      if (seq !== fetchSeqRef.current) return;
       setOrders(res.orders || []);
       setTotalCount(res.totalCount || 0);
       if (res.counts) {
         setCounts(res.counts);
       }
     } catch (err: any) {
-      setActionError(err.message || 'Failed to fetch cancellation orders.');
+      if (seq === fetchSeqRef.current) setActionError(err.message || 'Failed to fetch cancellation orders.');
     } finally {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) {
+        inFlightRef.current = false;
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      fetchCancellations();
+      fetchCancellations(true);
     }, search ? 300 : 0);
     return () => window.clearTimeout(t);
   }, [activeTab, page, search]);
 
-  // Polling every 15s on visible tab
+  // Polling every 15s only while visible and idle
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible' && !rejectingOrderId && !payingOrderId && !selectedOrder) {
-        fetchCancellations();
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const startPoll = () => {
+      if (timer) clearInterval(timer);
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      timer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !rejectingOrderId && !payingOrderId && !selectedOrder && !inFlightRef.current) {
+          fetchCancellations();
+        }
+      }, 15000);
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        if (!rejectingOrderId && !payingOrderId && !selectedOrder) fetchCancellations();
+        startPoll();
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
       }
-    }, 15000);
-    return () => clearInterval(timer);
-  }, [activeTab, page, search]);
+    };
+    startPoll();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [activeTab, page, search, rejectingOrderId, payingOrderId, selectedOrder]);
 
   const handleOpenProof = async (proofPath: string) => {
     if (!proofPath) return;
@@ -236,7 +265,7 @@ function AdminCancellationsPage() {
             </p>
           </div>
           <button
-            onClick={fetchCancellations}
+            onClick={() => fetchCancellations(true)}
             disabled={isLoading}
             className={`self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition-all ${
               isDark 

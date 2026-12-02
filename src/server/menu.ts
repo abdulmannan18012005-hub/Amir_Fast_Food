@@ -10,6 +10,43 @@ import { detectImageExtension, MAX_IMAGE_BYTES } from './imageValidation';
 import type { Category, HighlightItem, ItemVariant, MenuItem } from '../types';
 
 const MENU_IMAGE_BUCKET = 'menu-images';
+const PUBLIC_MENU_CACHE_TTL_MS = 15000;
+const _publicMenuCache = new Map<string, { data: any; expiresAt: number }>();
+const _publicMenuInFlight = new Map<string, Promise<any>>();
+
+export function invalidatePublicMenuCache(): void {
+  _publicMenuCache.clear();
+  _publicMenuInFlight.clear();
+}
+
+function invalidateAllMenuCaches(): void {
+  invalidatePublicMenuCache();
+  invalidateAmirBotMenuCache();
+}
+
+async function cachedPublicMenuRead<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = _publicMenuCache.get(key);
+  if (hit && now < hit.expiresAt) {
+    return hit.data as T;
+  }
+  const existingFlight = _publicMenuInFlight.get(key);
+  if (existingFlight) {
+    return existingFlight as Promise<T>;
+  }
+  const p = fetcher()
+    .then((data) => {
+      _publicMenuCache.set(key, { data, expiresAt: Date.now() + PUBLIC_MENU_CACHE_TTL_MS });
+      return data;
+    })
+    .finally(() => {
+      if (_publicMenuInFlight.get(key) === p) {
+        _publicMenuInFlight.delete(key);
+      }
+    });
+  _publicMenuInFlight.set(key, p);
+  return p;
+}
 
 const DEFAULT_CATEGORY_IMAGES: Record<string, string> = {
   cat_deals: 'https://images.unsplash.com/photo-1594968973184-9040a5a79963?auto=format&fit=crop&w=300&q=80',
@@ -252,6 +289,7 @@ export async function writeKnowledgeJson(title: string, data: unknown) {
     const { error } = await supabase.from('restaurant_knowledge').insert({ title, content: payloadStr });
     if (error) throw new Error(error.message);
   }
+  invalidatePublicMenuCache();
 }
 
 async function saveKnowledgeJson(title: string, data: Record<string, string>, pinOrToken?: string) {
@@ -381,52 +419,57 @@ function slugifyName(input: string): string {
 // =========================================================================
 
 export const getCategories = createServerFn({ method: 'GET' }).handler(async (): Promise<Category[]> => {
-  try {
-    const supabase = getSupabaseServer();
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .order('sort_order', { ascending: true });
+  return cachedPublicMenuRead('categories', async () => {
+    try {
+      const supabase = getSupabaseServer();
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .order('sort_order', { ascending: true });
 
-    if (error) {
-      console.error('Error fetching categories:', error);
+      if (error) {
+        console.error('Error fetching categories:', error);
+        return [];
+      }
+      return sortCategoriesDeterministic((data || []) as Category[]);
+    } catch (err) {
+      console.error('getCategories error:', err);
       return [];
     }
-    return sortCategoriesDeterministic((data || []) as Category[]);
-  } catch (err) {
-    console.error('getCategories error:', err);
-    return [];
-  }
+  });
 });
 
 export const getMenuItems = createServerFn({ method: 'GET' })
   .validator((d: string | undefined) => d)
   .handler(async ({ data: categoryId }): Promise<MenuItem[]> => {
-    try {
-      const supabase = getSupabaseServer();
-      let query = supabase
-        .from('menu_items')
-        .select('*')
-        .eq('is_available', true);
+    const cacheKey = `menu_items:${categoryId || 'all'}`;
+    return cachedPublicMenuRead(cacheKey, async () => {
+      try {
+        const supabase = getSupabaseServer();
+        let query = supabase
+          .from('menu_items')
+          .select('*')
+          .eq('is_available', true);
 
-      if (categoryId && categoryId !== 'all') {
-        query = query.eq('category_id', categoryId);
-      }
+        if (categoryId && categoryId !== 'all') {
+          query = query.eq('category_id', categoryId);
+        }
 
-      const [{ data, error }, archivedIds, metaMap] = await Promise.all([
-        query,
-        getArchivedMenuItemIds(),
-        getMenuItemMetaMap(),
-      ]);
-      if (error) {
-        console.error('Error fetching menu items:', error);
+        const [{ data, error }, archivedIds, metaMap] = await Promise.all([
+          query,
+          getArchivedMenuItemIds(),
+          getMenuItemMetaMap(),
+        ]);
+        if (error) {
+          console.error('Error fetching menu items:', error);
+          return [];
+        }
+        return hydrateAndSortMenuItems(data || [], metaMap, archivedIds);
+      } catch (err) {
+        console.error('getMenuItems error:', err);
         return [];
       }
-      return hydrateAndSortMenuItems(data || [], metaMap, archivedIds);
-    } catch (err) {
-      console.error('getMenuItems error:', err);
-      return [];
-    }
+    });
   });
 
 export const searchMenuItems = createServerFn({ method: 'GET' })
@@ -500,55 +543,61 @@ export const refreshCartPricesFn = createServerFn({ method: 'POST' })
   });
 
 export const getCategoryImagesFn = createServerFn({ method: 'GET' }).handler(async () => {
-  const images = await getKnowledgeJson('category_images', DEFAULT_CATEGORY_IMAGES);
-  const sanitized: Record<string, string> = {};
-  for (const [k, v] of Object.entries(images || {})) {
-    sanitized[k] = sanitizeImageUrl(v);
-  }
-  return sanitized;
+  return cachedPublicMenuRead('category_images', async () => {
+    const images = await getKnowledgeJson('category_images', DEFAULT_CATEGORY_IMAGES);
+    const sanitized: Record<string, string> = {};
+    for (const [k, v] of Object.entries(images || {})) {
+      sanitized[k] = sanitizeImageUrl(v);
+    }
+    return sanitized;
+  });
 });
 
 export const getHighlightImagesFn = createServerFn({ method: 'GET' }).handler(async () => {
-  const images = await getKnowledgeJson('highlight_images', {
-    hl_shawarma: '/placeholder.webp',
-    hl_burger: '/placeholder.webp',
-    hl_combos: '/placeholder.webp',
+  return cachedPublicMenuRead('highlight_images', async () => {
+    const images = await getKnowledgeJson('highlight_images', {
+      hl_shawarma: '/placeholder.webp',
+      hl_burger: '/placeholder.webp',
+      hl_combos: '/placeholder.webp',
+    });
+    const sanitized: Record<string, string> = {};
+    for (const [k, v] of Object.entries(images || {})) {
+      sanitized[k] = sanitizeImageUrl(v);
+    }
+    return sanitized;
   });
-  const sanitized: Record<string, string> = {};
-  for (const [k, v] of Object.entries(images || {})) {
-    sanitized[k] = sanitizeImageUrl(v);
-  }
-  return sanitized;
 });
 
 export const getHighlightsFn = createServerFn({ method: 'GET' }).handler(async (): Promise<HighlightItem[]> => {
-  const stored = await getKnowledgeJson<HighlightItem[] | null>('highlights', null);
-  if (Array.isArray(stored) && stored.length > 0) {
-    return [...stored]
-      .map((h, idx) => ({
-        id: String(h.id || `hl_${idx}`),
-        title: String(h.title || '').trim(),
-        description: String(h.description || '').trim(),
-        offer_badge: h.offer_badge ? String(h.offer_badge).trim() : undefined,
-        image_url: sanitizeImageUrl(h.image_url),
-        is_available: h.is_available !== false,
-        sort_order: typeof h.sort_order === 'number' ? h.sort_order : idx + 1,
-        created_at: h.created_at || new Date().toISOString(),
-      }))
-      .sort((a, b) => a.sort_order - b.sort_order);
-  }
+  return cachedPublicMenuRead('highlights', async () => {
+    const stored = await getKnowledgeJson<HighlightItem[] | null>('highlights', null);
+    if (Array.isArray(stored) && stored.length > 0) {
+      return [...stored]
+        .map((h, idx) => ({
+          id: String(h.id || `hl_${idx}`),
+          title: String(h.title || '').trim(),
+          description: String(h.description || '').trim(),
+          offer_badge: h.offer_badge ? String(h.offer_badge).trim() : undefined,
+          image_url: sanitizeImageUrl(h.image_url),
+          is_available: h.is_available !== false,
+          sort_order: typeof h.sort_order === 'number' ? h.sort_order : idx + 1,
+          created_at: h.created_at || new Date().toISOString(),
+        }))
+        .sort((a, b) => a.sort_order - b.sort_order);
+    }
 
-  // Automatic first-time seed from legacy highlight_images preserving existing images
-  const legacyImages = await getHighlightImagesFn();
-  return DEFAULT_HIGHLIGHTS_META.map((def, idx) => ({
-    id: def.id,
-    title: def.title,
-    description: def.description,
-    image_url: sanitizeImageUrl(legacyImages[def.key]),
-    is_available: true,
-    sort_order: idx + 1,
-    created_at: '2026-09-27T00:00:00.000Z',
-  }));
+    // Automatic first-time seed from legacy highlight_images preserving existing images
+    const legacyImages = await getHighlightImagesFn();
+    return DEFAULT_HIGHLIGHTS_META.map((def, idx) => ({
+      id: def.id,
+      title: def.title,
+      description: def.description,
+      image_url: sanitizeImageUrl(legacyImages[def.key]),
+      is_available: true,
+      sort_order: idx + 1,
+      created_at: '2026-09-27T00:00:00.000Z',
+    }));
+  });
 });
 
 // =========================================================================
@@ -756,7 +805,7 @@ export const createMenuItemFn = createServerFn({ method: 'POST' })
         });
       }
 
-      invalidateAmirBotMenuCache();
+      invalidateAllMenuCaches();
       return {
         success: true,
         item: {
@@ -881,7 +930,7 @@ export const updateMenuItemFn = createServerFn({ method: 'POST' })
         });
       }
 
-      invalidateAmirBotMenuCache();
+      invalidateAllMenuCaches();
       return {
         success: true,
         item: {
@@ -919,7 +968,7 @@ export const deleteMenuItemFn = createServerFn({ method: 'POST' })
         archived.add(id);
         await supabase.from('menu_items').update({ is_available: false }).eq('id', id);
         await writeKnowledgeJson('archived_menu_item_ids', Array.from(archived));
-        invalidateAmirBotMenuCache();
+        invalidateAllMenuCaches();
         return {
           success: true,
           archived: true,
@@ -934,7 +983,7 @@ export const deleteMenuItemFn = createServerFn({ method: 'POST' })
           archived.add(id);
           await supabase.from('menu_items').update({ is_available: false }).eq('id', id);
           await writeKnowledgeJson('archived_menu_item_ids', Array.from(archived));
-          invalidateAmirBotMenuCache();
+          invalidateAllMenuCaches();
           return {
             success: true,
             archived: true,
@@ -945,7 +994,7 @@ export const deleteMenuItemFn = createServerFn({ method: 'POST' })
         throw new UserFacingError('Database refused to delete this menu item.', 'validation');
       }
 
-      invalidateAmirBotMenuCache();
+      invalidateAllMenuCaches();
       return { success: true, archived: false, message: `"${existing.name}" deleted successfully.` };
     } catch (err: any) {
       if (err instanceof UserFacingError) throw err;
@@ -1001,6 +1050,7 @@ export const createCategoryFn = createServerFn({ method: 'POST' })
 
       const categoryImages = await getKnowledgeJson<Record<string, string>>('category_images', DEFAULT_CATEGORY_IMAGES);
       await writeKnowledgeJson('category_images', { ...categoryImages, [id]: imageUrl });
+      invalidateAllMenuCaches();
 
       return { success: true, category: { ...(inserted as Category), image_url: imageUrl } };
     } catch (err: any) {
@@ -1045,6 +1095,7 @@ export const updateCategoryFn = createServerFn({ method: 'POST' })
       }
 
       await writeKnowledgeJson('category_images', { ...categoryImages, [id]: nextImageUrl });
+      invalidateAllMenuCaches();
       return { success: true, category: { ...(updated as Category), image_url: nextImageUrl } };
     } catch (err: any) {
       if (err instanceof UserFacingError) throw err;
@@ -1095,7 +1146,7 @@ export const reassignCategoryItemsFn = createServerFn({ method: 'POST' })
         throw new UserFacingError(`Reassignment incomplete: ${remaining} product(s) still remain in this category.`, 'validation');
       }
 
-      invalidateAmirBotMenuCache();
+      invalidateAllMenuCaches();
       return { success: true, movedCount: toMoveCount, remainingCount: 0, toCategoryName: toCat.name };
     } catch (err: any) {
       if (err instanceof UserFacingError) throw err;
@@ -1150,6 +1201,7 @@ export const deleteCategoryFn = createServerFn({ method: 'POST' })
         delete nextImgs[id];
         await writeKnowledgeJson('category_images', nextImgs);
       }
+      invalidateAllMenuCaches();
 
       return { success: true };
     } catch (err: any) {
@@ -1322,6 +1374,7 @@ export const reorderCategoriesFn = createServerFn({ method: 'POST' })
           supabase.from('categories').update({ sort_order: idx + 1 }).eq('id', id)
         )
       );
+      invalidateAllMenuCaches();
       return { success: true };
     } catch (err: any) {
       if (err instanceof UserFacingError) throw err;
@@ -1359,7 +1412,7 @@ export const reorderMenuItemsFn = createServerFn({ method: 'POST' })
         await upsertMenuItemMeta(metaPatch);
       }
 
-      invalidateAmirBotMenuCache();
+      invalidateAllMenuCaches();
       return { success: true };
     } catch (err: any) {
       if (err instanceof UserFacingError) throw err;

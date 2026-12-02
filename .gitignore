@@ -4,8 +4,13 @@ node_modules/
 .env.*.local
 dist/
 .output/
-.vercel/
 .nitro/
+.vercel/
+.venv/
+amirbot_py/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
 *.log
 .DS_Store
 
