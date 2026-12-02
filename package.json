@@ -8,6 +8,7 @@
     "start": "node .output/server/index.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@react-three/fiber": "^8.15.12",
     "@supabase/supabase-js": "^2.39.3",
     "@tanstack/react-router": "^1.170.39",

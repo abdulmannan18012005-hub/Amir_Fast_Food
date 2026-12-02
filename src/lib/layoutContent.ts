@@ -525,7 +525,7 @@ export const DEFAULT_SITE_LAYOUT: SiteLayoutConfig = {
       {
         id: 'priv_providers',
         title: '4. Service Providers & Third Parties',
-        body: 'We never sell, rent, or trade your personal information. We utilize trusted infrastructure providers to operate the service:\n• Supabase: Encrypted cloud database for storing order records and push subscription endpoints.\n• Vercel: Cloud application hosting, Node.js serverless functions, and self-hosted Python ML inference.\n• OpenStreetMap: Nominatim API for geocoding and map tile embed on our Locations page.\n• Gmail SMTP: Dispatches receipt emails when an email address is provided.\n• Web Push Service: Browser push services for delivering order status notifications when permission is granted.',
+        body: 'We never sell, rent, or trade your personal information. We utilize trusted infrastructure providers to operate the service:\n• Supabase: Encrypted cloud database for storing order records and push subscription endpoints.\n• Vercel: Cloud application hosting and Node.js serverless functions.\n• Google Gemini: Server-side conversational AI for AmirBot menu Q&A and cart assistance.\n• OpenStreetMap: Nominatim API for geocoding and map tile embed on our Locations page.\n• Gmail SMTP: Dispatches receipt emails when an email address is provided.\n• Web Push Service: Browser push services for delivering order status notifications when permission is granted.',
         visible: true,
       },
       {
@@ -1135,12 +1135,16 @@ export function mergeWithLayoutDefaults(raw: unknown): SiteLayoutConfig {
               ...sec,
               body: sec.body
                 .replace(
-                  /•\s*Vercel:\s*Cloud application hosting and serverless functions\./g,
-                  '• Vercel: Cloud application hosting, Node.js serverless functions, and self-hosted Python ML inference.'
+                  /•\s*Vercel:\s*Cloud application hosting[^\n]*/g,
+                  '• Vercel: Cloud application hosting and Node.js serverless functions.\n• Google Gemini: Server-side conversational AI for AmirBot menu Q&A and cart assistance.'
                 )
                 .replace(
                   /\n?•\s*Groq:[^\n]*/gi,
                   ''
+                )
+                .replace(
+                  /(\n?•\s*Google Gemini:[^\n]*){2,}/g,
+                  '\n• Google Gemini: Server-side conversational AI for AmirBot menu Q&A and cart assistance.'
                 ),
             }
           : sec

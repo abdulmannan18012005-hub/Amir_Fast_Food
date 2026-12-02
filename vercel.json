@@ -116,16 +116,6 @@
       ]
     }
   ],
-  "functions": {
-    "api/index.js": {
-      "excludeFiles": "{amirbot_py/**,api/py/**}"
-    },
-    "api/py/index.py": {
-      "maxDuration": 30,
-      "includeFiles": "amirbot_py/{app/**,models/amirbot_bundle.joblib,datasets/responses.json,datasets/live_knowledge_manifest.json}",
-      "excludeFiles": "{node_modules/**,dist/**,src/**,public/**,amirbot_py/tests/**,amirbot_py/scripts/**,**/__pycache__/**}"
-    }
-  },
   "rewrites": [
     {
       "source": "/assets/(.*)",
@@ -134,10 +124,6 @@
     {
       "source": "/llms.txt",
       "destination": "/api/index.js"
-    },
-    {
-      "source": "/api/py/(.*)",
-      "destination": "/api/py/index.py"
     },
     {
       "source": "/(.*)",

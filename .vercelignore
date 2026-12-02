@@ -1,8 +1,5 @@
 node_modules/
 .venv/
-amirbot_py/.venv/
-amirbot_py/tests/
-amirbot_py/scripts/
 **/__pycache__/
 *.pyc
 .pytest_cache/

@@ -23,7 +23,7 @@ VAPID_PUBLIC_KEY=...
 VAPID_PRIVATE_KEY=...
 VAPID_SUBJECT=mailto:your-email@gmail.com
 
-# AI Bot (Optional)
-GROQ_API_KEY=gsk_...
-GROQ_MODEL=openai/gpt-oss-20b
+# AI Bot (AmirBot — Server-Side Only)
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```

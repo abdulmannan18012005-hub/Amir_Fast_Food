@@ -35,30 +35,8 @@ export type Msg = {
 type ToastInfo = { id: number; msg: string; type: 'success' | 'error' | 'info' };
 
 const STORAGE_KEY = 'amirbot_chat';
-const SESSION_ID_KEY = 'amirbot_session_id';
-const BOT_STATE_KEY = 'amirbot_bot_state';
 const ORDERING_ACTIVE_KEY = 'amirbot_ordering_active';
 const STEP_KEY = 'amirbot_active_step';
-
-function createFreshSessionId(): string {
-  const rand = typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID().replace(/[^a-zA-Z0-9_-]/g, '')
-    : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-  return `ab_${rand}`.slice(0, 64);
-}
-
-function getOrCreateSessionId(): string {
-  if (typeof window === 'undefined') return 'ssr_session';
-  try {
-    const existing = sessionStorage.getItem(SESSION_ID_KEY);
-    if (existing && /^[a-zA-Z0-9_-]{1,80}$/.test(existing)) return existing;
-    const created = createFreshSessionId();
-    sessionStorage.setItem(SESSION_ID_KEY, created);
-    return created;
-  } catch {
-    return createFreshSessionId();
-  }
-}
 
 const STEP_NAMES = [
   'Items & Cart',
@@ -320,8 +298,6 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(STORAGE_KEY);
-        sessionStorage.removeItem(BOT_STATE_KEY);
-        sessionStorage.setItem(SESSION_ID_KEY, createFreshSessionId());
       } catch { /* ignore */ }
     }
     setConfirmClearChat(false);
@@ -345,8 +321,6 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(STORAGE_KEY);
-        sessionStorage.removeItem(BOT_STATE_KEY);
-        sessionStorage.setItem(SESSION_ID_KEY, createFreshSessionId());
       } catch { /* ignore */ }
     }
     setConfirmReset(false);
@@ -847,11 +821,12 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
       // 1. Order Intent Recognition:
       // If customer asks to place an order or buy food, and ordering flow is not yet active:
       const isTrackOrCancel = ['track', 'status', 'cancel', 'where is my'].some(k => lower.includes(k));
+      const mentionsSpecificItem = /\b(burger|zinger|shawarma|pizza|paratha|roll|fries|wings|nuggets|sandwich|coke|water|drink|deal|pasta|loaded)\b/i.test(lower);
       const intentPhrases = [
         'place order', 'want to order', 'order food', 'i want to order', 
         'can i order', 'order kardo', 'mujhe order karna hai', 'khana chahiye', 'start order'
       ];
-      const hasOrderIntent = !isTrackOrCancel && (
+      const hasOrderIntent = !isTrackOrCancel && !mentionsSpecificItem && (
         lower === 'order' ||
         lower === 'buy' ||
         intentPhrases.some(p => lower.includes(p))
@@ -1040,8 +1015,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         }
       }
 
-      // Self-hosted Python AmirBot NLU & action inference via trusted server proxy
-      const sessionId = getOrCreateSessionId();
+      // Normal Chat via Gemini 3.5 Flash-Lite
       const cart = getCart();
       const cartSummary = cart.length > 0
         ? cart.map(i => `${i.quantity}x ${i.name}${i.variants?.length ? ` [${i.variants.map(v => v.name).join(', ')}]` : ''} (PKR ${lineTotal(i)})`).join(', ') + ` | Subtotal: PKR ${getCartSubtotal(cart)}`
@@ -1061,14 +1035,6 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
           content: m.text.substring(0, 500),
         }));
 
-      let storedBotState: Record<string, any> | undefined;
-      if (typeof window !== 'undefined') {
-        try {
-          const rawState = sessionStorage.getItem(BOT_STATE_KEY);
-          if (rawState) storedBotState = JSON.parse(rawState);
-        } catch { /* ignore */ }
-      }
-
       const flowContext = {
         step,
         stepName: STEP_NAMES[step - 1] || 'Cart',
@@ -1081,7 +1047,6 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         subtotal,
         total: subtotal + totalDeliveryFee,
         shopOpen: shopStatus.open,
-        botState: storedBotState,
       };
 
       const activeOrders = getActiveOrders();
@@ -1091,7 +1056,6 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
       const res = await chatWithAmirBot({
         data: {
           text: txt,
-          sessionId,
           history,
           cartSummary,
           cartItems: cartItemsPayload,
@@ -1100,12 +1064,6 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
           flowContext,
         }
       });
-
-      if (res.botState && typeof window !== 'undefined') {
-        try {
-          sessionStorage.setItem(BOT_STATE_KEY, JSON.stringify(res.botState));
-        } catch { /* ignore */ }
-      }
 
       if (res.actions && res.actions.length > 0) {
         executeActions(res.actions);

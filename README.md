@@ -8,7 +8,7 @@ A real-time, serverless food ordering application for Amir Fast Food in Lahore, 
 - **Hosting**: Vercel (Edge/Node Serverless)
 - **Maps**: Nominatim OpenStreetMap (Reverse & Forward Geocoding)
 - **Push**: Web Push API with VAPID
-- **AI**: OpenAI / Groq (AmirBot)
+- **AI**: Google Gemini (`gemini-3.5-flash-lite` via `@google/genai`, AmirBot)
 
 ## Features
 - **Client App**: PWA, Offline support, Geofenced delivery calculation, Push notifications for order status, Real-time tracking polling.
