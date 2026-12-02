@@ -1129,7 +1129,22 @@ export function mergeWithLayoutDefaults(raw: unknown): SiteLayoutConfig {
       lastUpdated: sanitizeStr(p.lastUpdated, d.privacy.lastUpdated, 80),
       seoTitle: sanitizeStr(p.seoTitle, d.privacy.seoTitle, 120),
       seoDescription: sanitizeStr(p.seoDescription, d.privacy.seoDescription, 220),
-      sections: mergeContentSections(p.sections, d.privacy.sections),
+      sections: mergeContentSections(p.sections, d.privacy.sections).map(sec =>
+        sec.id === 'priv_providers'
+          ? {
+              ...sec,
+              body: sec.body
+                .replace(
+                  /•\s*Vercel:\s*Cloud application hosting and serverless functions\./g,
+                  '• Vercel: Cloud application hosting, Node.js serverless functions, and self-hosted Python ML inference.'
+                )
+                .replace(
+                  /\n?•\s*Groq:[^\n]*/gi,
+                  ''
+                ),
+            }
+          : sec
+      ),
     },
     site: {
       ...legacySite,
