@@ -115,6 +115,20 @@ TOKEN_NORMALIZATION_MAP: dict[str, str] = {
     "1.5l": "1.5l",
     "0.5l": "0.5l",
     "2.25l": "2.25l",
+    "spcy": "spicy",
+    "spice": "spicy",
+    "teekha": "spicy",
+    "tikha": "spicy",
+    "chatpata": "spicy",
+    "masaledar": "spicy",
+    "mirch": "spicy",
+    "crspy": "crispy",
+    "crunchy": "crispy",
+    "chzy": "cheesy",
+    "chezy": "cheesy",
+    "sasta": "cheap",
+    "sasti": "cheap",
+    "sasty": "cheap",
 }
 
 # Urdu script phrase / word -> Latin transliteration bridge (used for feature normalization + entity lookup)
@@ -288,6 +302,7 @@ ROMAN_URDU_MARKERS = {
     "bhej", "bhejo", "bhejna", "daal", "dal", "pohancha", "mil", "jayega", "khaali", "sab", "wohi", "yahi",
     "ho", "hoon", "hu", "haal", "chaal", "bhook", "subah", "bakhair", "maaf", "kijiye", "theek", "achha", "acha",
     "zabardast", "sahi", "samajh", "lagti", "lagegi", "mangwana", "pata", "kr",
+    "teekha", "chatpata", "masaledar", "sasta", "sasti", "kam", "barish", "mausam", "waqt",
 }
 
 ANAPHORA_MARKERS = [
@@ -300,10 +315,73 @@ POSITIONAL_FIRST = ["first", "1st", "pehla", "pehli", "pehle", "پہلا", "پہ
 POSITIONAL_SECOND = ["second", "2nd", "doosra", "doosri", "dusra", "دوسرا"]
 POSITIONAL_LAST = ["last", "previous", "prev", "pichla", "pichli", "pichle", "aakhri", "akhri", "پچھلا", "آخری"]
 
-GENERIC_CATEGORY_PHRASES = {
-    "drink", "drinks", "cold drink", "cold drinks", "colddrink", "beverage", "beverages", "coke", "pepsi",
-    "pizza", "pizzas", "shawarma", "fries", "french fries", "pasta", "water",
+GENERIC_CATEGORY_MAP: dict[str, tuple[str, str]] = {
+    "burger": ("cat_burgers", "Burger"),
+    "burgers": ("cat_burgers", "Burger"),
+    "shawarma": ("cat_shawarma", "Shawarma"),
+    "shawarmas": ("cat_shawarma", "Shawarma"),
+    "pizza": ("cat_pizza", "Pizza"),
+    "pizzas": ("cat_pizza", "Pizza"),
+    "deal": ("cat_deals", "Deals"),
+    "deals": ("cat_deals", "Deals"),
+    "combo": ("cat_deals", "Deals"),
+    "combos": ("cat_deals", "Deals"),
+    "fries": ("cat_sandwiches_fries", "Fries & Sandwiches"),
+    "sandwich": ("cat_sandwiches_fries", "Sandwiches"),
+    "sandwiches": ("cat_sandwiches_fries", "Sandwiches"),
+    "chicken": ("cat_chicken", "Chicken"),
+    "drink": ("cat_drinks", "Cold Drinks"),
+    "drinks": ("cat_drinks", "Cold Drinks"),
+    "beverage": ("cat_drinks", "Cold Drinks"),
+    "beverages": ("cat_drinks", "Cold Drinks"),
 }
+
+PREFERENCE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "spicy": ("spicy", "hot", "mirch", "masala", "teekha", "chatpata", "تیکھا", "سپائسی", "مصالحہ", "zinger", "hot shot"),
+    "crispy": ("crispy", "crunchy", "karara", "broast", "کرسپی", "کرنچی"),
+    "cheesy": ("cheese", "cheesy", "creamy", "crown", "چیز"),
+    "budget": ("cheap", "cheapest", "budget", "affordable", "low price", "kam price", "kam rate", "سستا", "کم قیمت"),
+    "family": ("family", "friends", "sharing", "group", "party", "large", "فیملی"),
+    "light": ("light", "mild", "classic", "simple", "plain", "not spicy", "less spicy", "سادہ", "ہلکا"),
+}
+
+
+def extract_preferences(text: str) -> dict[str, Any]:
+    """Extract taste, texture, budget, and portion preferences in English and Urdu/Roman Urdu."""
+    norm = normalize_for_nlp(text)
+    tags: list[str] = []
+    # Check mild/not spicy before spicy so "not spicy" maps cleanly to light
+    is_negated_spicy = any(p in norm for p in ("not spicy", "less spicy", "no spice", "kam mirch", "spicy nahi", "mirch nahi"))
+    for pref, kws in PREFERENCE_KEYWORDS.items():
+        if pref == "spicy" and is_negated_spicy:
+            continue
+        if any((kw in norm if kw.isascii() else kw in text) for kw in kws):
+            tags.append(pref)
+
+    budget_match = re.search(r"\b(?:under|below|within|max|around|budget|rs|pkr|kam az kam|se kam)?\s*(\d{3,4})\b", norm)
+    max_budget = int(budget_match.group(1)) if budget_match else None
+    if max_budget and 100 <= max_budget <= 10000 and "budget" not in tags:
+        tags.append("budget")
+    return {"tags": tags, "max_budget": max_budget if (max_budget and 100 <= max_budget <= 10000) else None}
+
+
+def infer_category_hint(text: str) -> tuple[str | None, str | None]:
+    """Infer specific menu category_id and display label from English/Urdu/Roman-Urdu cues."""
+    norm = normalize_for_nlp(text)
+    cat_keywords: list[tuple[str, str, tuple[str, ...]]] = [
+        ("cat_deals", "Deals & Combos", ("deal", "deals", "combo", "combos", "pack", "platter", "ڈیل")),
+        ("cat_burgers", "Burgers", ("burger", "burgers", "zinger", "chapli", "patty", "برگر")),
+        ("cat_shawarma", "Shawarma & Rolls", ("shawarma", "paratha", "roll", "rolls", "plater", "شوارما", "پراٹھا")),
+        ("cat_pizza", "Pizza", ("pizza", "pizzas", "tikka", "fajitta", "supreme", "crown", "پیزا")),
+        ("cat_chicken", "Chicken & Sides", ("chicken", "wings", "nuggets", "hot shot", "چکن", "ونگز")),
+        ("cat_sandwiches_fries", "Sandwiches & Fries", ("sandwich", "sandwiches", "fries", "سینڈوچ", "فرائز")),
+        ("cat_drinks", "Cold Drinks", ("drink", "drinks", "beverage", "beverages", "coke", "water", "red bull", "مشروبات", "کولڈ ڈرنک")),
+        ("cat_specials", "Specials", ("special", "specials", "pasta", "loaded", "سپیشل")),
+    ]
+    for cid, label, kws in cat_keywords:
+        if any((kw in norm if kw.isascii() else kw in text) for kw in kws):
+            return cid, label
+    return None, None
 
 SIZE_ALIASES: dict[str, str] = {
     "large": "large", "lrg": "large", "lg": "large", "bada": "large", "bara": "large", "لارج": "large",
@@ -477,7 +555,7 @@ def match_menu_entities(
         scored: list[tuple[float, dict[str, Any]]] = []
         # Strip noise action & pure size words from clause so size-only follow-ups fall through to context
         item_probe = re.sub(
-            r"\b(?:add|order|put|give|me|want|to|cart|my|in|please|the|price|of|how|much|is|are|kitne|ka|ki|ke|hain|hai|kya|batao|kar|karo|kardo|kr|krdo|shamil|daal|dal|do|dein|remove|hata|hatao|nikal|nikalo|delete|cancel|change|set|lower|reduce|down|count|quantity|make|from|basket|bottle|bottles|piece|pieces|pcs|ek|one|two|three|four|five|wala|wali|small|medium|large|reg|regular|0\.5l|1\.5l|2\.25l|lrg|med|sml)\b",
+            r"\b(?:i|a|an|some|any|get|need|have|could|you|would|like|mujhe|chahiye|koi|aik|ik|add|order|put|give|me|want|to|cart|my|in|please|the|price|of|how|much|is|are|kitne|ka|ki|ke|hain|hai|kya|batao|kar|karo|kardo|kr|krdo|shamil|daal|dal|do|dein|remove|hata|hatao|nikal|nikalo|delete|cancel|change|set|lower|reduce|down|count|quantity|make|from|basket|bottle|bottles|piece|pieces|pcs|ek|one|two|three|four|five|wala|wali|small|medium|large|reg|regular|0\.5l|1\.5l|2\.25l|lrg|med|sml)\b",
             " ",
             clause,
         )
@@ -485,6 +563,17 @@ def match_menu_entities(
         item_probe = re.sub(r"\s+", " ", item_probe).strip()
         if not item_probe or len(item_probe) < 2:
             continue
+
+        # Check if user typed a pure generic category word (e.g. "burger", "pizza", "shawarma") without qualifiers
+        clean_probe_words = set(item_probe.split())
+        if item_probe in GENERIC_CATEGORY_MAP or (len(clean_probe_words) == 1 and item_probe in GENERIC_CATEGORY_MAP):
+            cat_id, cat_label = GENERIC_CATEGORY_MAP[item_probe]
+            cat_cands = [m for m in available_menu if m.get("category_id") == cat_id]
+            if not cat_cands:
+                cat_cands = [m for m in available_menu if item_probe.rstrip("s") in m["name"].lower()]
+            if len(cat_cands) > 1:
+                ambiguous_groups.append({"query": cat_label, "category_id": cat_id, "candidates": cat_cands[:9], "qty": qty})
+                continue
 
         for item in available_menu:
             cname = _clean_item_name_for_match(item["name"])

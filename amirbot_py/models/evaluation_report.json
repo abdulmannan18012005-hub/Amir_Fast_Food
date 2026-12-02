@@ -3,14 +3,14 @@
     "domain_gate_accuracy": 0.9848,
     "ood_recall": 1.0,
     "ood_precision": 0.8889,
-    "intent_accuracy": 0.9517,
-    "intent_macro_f1": 0.9063,
+    "intent_accuracy": 0.9448,
+    "intent_macro_f1": 0.8995,
     "entity_slot_f1": 0.9344,
     "cart_action_correctness": 0.9798,
-    "response_selection_appropriateness": 1.0,
-    "held_out_multi_turn_dialogue_accuracy": 0.9231
+    "response_selection_appropriateness": 0.9939,
+    "held_out_multi_turn_dialogue_accuracy": 0.9677
   },
-  "overall_macro_average": 0.9521,
+  "overall_macro_average": 0.9549,
   "domain_vs_ood": {
     "accuracy": 0.9848,
     "ood_precision": 0.8889,
@@ -20,36 +20,36 @@
       {
         "text": "آج کا پورا مینو دکھا دیں",
         "true_intent": "menu_browse",
-        "domain_prob": 0.4569
+        "domain_prob": 0.4599
       },
       {
         "text": "Tell me the contents and price of Deal 9",
         "true_intent": "item_price_inquiry",
-        "domain_prob": 0.4721
+        "domain_prob": 0.478
       },
       {
         "text": "What is the rate for B.B.Q Paratha?",
         "true_intent": "item_price_inquiry",
-        "domain_prob": 0.4847
-      },
-      {
-        "text": "فیملی فرینچ فرائز کا ریٹ بتائیں",
-        "true_intent": "item_price_inquiry",
-        "domain_prob": 0.5478
+        "domain_prob": 0.4811
       },
       {
         "text": "Tell me your restaurant location in Lahore",
         "true_intent": "shop_info_hours_location",
-        "domain_prob": 0.4746
+        "domain_prob": 0.4789
+      },
+      {
+        "text": "I got wrong items what is the process?",
+        "true_intent": "order_track_cancel_complaint",
+        "domain_prob": 0.5492
       }
     ],
     "false_negatives_ood_missed": []
   },
   "intent_metrics": {
-    "accuracy": 0.9517,
-    "macro_precision": 0.9142,
-    "macro_recall": 0.9014,
-    "macro_f1": 0.9063,
+    "accuracy": 0.9448,
+    "macro_precision": 0.908,
+    "macro_recall": 0.895,
+    "macro_f1": 0.8995,
     "per_intent": {
       "add_to_cart": {
         "precision": 1.0,
@@ -77,8 +77,8 @@
       },
       "daily_small_talk": {
         "precision": 1.0,
-        "recall": 0.8889,
-        "f1-score": 0.9412,
+        "recall": 0.8333,
+        "f1-score": 0.9091,
         "support": 18.0
       },
       "delivery_policy": {
@@ -101,20 +101,20 @@
       },
       "item_price_inquiry": {
         "precision": 1.0,
-        "recall": 0.8636,
-        "f1-score": 0.9268,
+        "recall": 0.9091,
+        "f1-score": 0.9524,
         "support": 22.0
       },
       "menu_browse": {
         "precision": 1.0,
-        "recall": 0.8889,
-        "f1-score": 0.9412,
+        "recall": 0.8333,
+        "f1-score": 0.9091,
         "support": 18.0
       },
       "order_track_cancel_complaint": {
         "precision": 1.0,
-        "recall": 1.0,
-        "f1-score": 1.0,
+        "recall": 0.95,
+        "f1-score": 0.9744,
         "support": 20.0
       },
       "out_of_domain": {
@@ -130,9 +130,9 @@
         "support": 18.0
       },
       "recommendation": {
-        "precision": 1.0,
+        "precision": 0.8889,
         "recall": 1.0,
-        "f1-score": 1.0,
+        "f1-score": 0.9412,
         "support": 16.0
       },
       "remove_from_cart": {
@@ -167,8 +167,8 @@
         "script": "latin",
         "expected": "greeting",
         "predicted": "payment_policy",
-        "domain_prob": 0.7501,
-        "intent_prob": 0.4782
+        "domain_prob": 0.7504,
+        "intent_prob": 0.4873
       },
       {
         "text": "What do you offer under pizzas?",
@@ -176,8 +176,8 @@
         "script": "roman_urdu",
         "expected": "menu_browse",
         "predicted": "availability_check",
-        "domain_prob": 0.7523,
-        "intent_prob": 0.3876
+        "domain_prob": 0.7581,
+        "intent_prob": 0.3647
       },
       {
         "text": "آج کا پورا مینو دکھا دیں",
@@ -185,8 +185,17 @@
         "script": "urdu_script",
         "expected": "menu_browse",
         "predicted": "out_of_domain",
-        "domain_prob": 0.4569,
-        "intent_prob": 0.8844
+        "domain_prob": 0.4599,
+        "intent_prob": 0.8825
+      },
+      {
+        "text": "ڈیلز کون کون سی ہیں؟",
+        "language": "ur",
+        "script": "urdu_script",
+        "expected": "menu_browse",
+        "predicted": "recommendation",
+        "domain_prob": 0.7644,
+        "intent_prob": 0.3652
       },
       {
         "text": "Tell me the contents and price of Deal 9",
@@ -194,8 +203,8 @@
         "script": "latin",
         "expected": "item_price_inquiry",
         "predicted": "out_of_domain",
-        "domain_prob": 0.4721,
-        "intent_prob": 0.9098
+        "domain_prob": 0.478,
+        "intent_prob": 0.9099
       },
       {
         "text": "What is the rate for B.B.Q Paratha?",
@@ -203,17 +212,8 @@
         "script": "latin",
         "expected": "item_price_inquiry",
         "predicted": "out_of_domain",
-        "domain_prob": 0.4847,
-        "intent_prob": 0.8627
-      },
-      {
-        "text": "فیملی فرینچ فرائز کا ریٹ بتائیں",
-        "language": "ur",
-        "script": "urdu_script",
-        "expected": "item_price_inquiry",
-        "predicted": "out_of_domain",
-        "domain_prob": 0.5478,
-        "intent_prob": 0.8223
+        "domain_prob": 0.4811,
+        "intent_prob": 0.8655
       },
       {
         "text": "Phone number aur pata lena shuru karo",
@@ -221,8 +221,8 @@
         "script": "roman_urdu",
         "expected": "checkout_proceed",
         "predicted": "shop_info_hours_location",
-        "domain_prob": 0.7738,
-        "intent_prob": 0.5132
+        "domain_prob": 0.7744,
+        "intent_prob": 0.5147
       },
       {
         "text": "آرڈر پہنچنے کا اندازاً وقت کیا ہے؟",
@@ -230,8 +230,8 @@
         "script": "urdu_script",
         "expected": "delivery_policy",
         "predicted": "shop_info_hours_location",
-        "domain_prob": 0.8769,
-        "intent_prob": 0.5438
+        "domain_prob": 0.8751,
+        "intent_prob": 0.5427
       },
       {
         "text": "Tell me your restaurant location in Lahore",
@@ -239,8 +239,8 @@
         "script": "latin",
         "expected": "shop_info_hours_location",
         "predicted": "out_of_domain",
-        "domain_prob": 0.4746,
-        "intent_prob": 0.8517
+        "domain_prob": 0.4789,
+        "intent_prob": 0.8475
       },
       {
         "text": "When do you start and stop taking orders?",
@@ -248,8 +248,8 @@
         "script": "roman_urdu",
         "expected": "shop_info_hours_location",
         "predicted": "availability_check",
-        "domain_prob": 0.7257,
-        "intent_prob": 0.2677
+        "domain_prob": 0.7265,
+        "intent_prob": 0.2739
       },
       {
         "text": "Kya subah ya dopeher mein khana milta hai?",
@@ -257,8 +257,8 @@
         "script": "roman_urdu",
         "expected": "shop_info_hours_location",
         "predicted": "greeting",
-        "domain_prob": 0.7353,
-        "intent_prob": 0.1675
+        "domain_prob": 0.7351,
+        "intent_prob": 0.1737
       },
       {
         "text": "Abhi dukaan khuli hai?",
@@ -266,8 +266,17 @@
         "script": "roman_urdu",
         "expected": "shop_info_hours_location",
         "predicted": "availability_check",
-        "domain_prob": 0.8182,
-        "intent_prob": 0.8402
+        "domain_prob": 0.8193,
+        "intent_prob": 0.8397
+      },
+      {
+        "text": "I got wrong items what is the process?",
+        "language": "en",
+        "script": "latin",
+        "expected": "order_track_cancel_complaint",
+        "predicted": "out_of_domain",
+        "domain_prob": 0.5492,
+        "intent_prob": 0.6218
       },
       {
         "text": "How is everything going today?",
@@ -275,8 +284,8 @@
         "script": "latin",
         "expected": "daily_small_talk",
         "predicted": "clear_cart",
-        "domain_prob": 0.603,
-        "intent_prob": 0.3642
+        "domain_prob": 0.6065,
+        "intent_prob": 0.3804
       },
       {
         "text": "I am starving right now, need to eat",
@@ -284,34 +293,43 @@
         "script": "latin",
         "expected": "daily_small_talk",
         "predicted": "greeting",
-        "domain_prob": 0.5537,
-        "intent_prob": 0.2425
+        "domain_prob": 0.5525,
+        "intent_prob": 0.2498
+      },
+      {
+        "text": "Shiddat se bhook lagi hui hai kuch khana hai",
+        "language": "ur",
+        "script": "roman_urdu",
+        "expected": "daily_small_talk",
+        "predicted": "recommendation",
+        "domain_prob": 0.774,
+        "intent_prob": 0.4452
       }
     ],
-    "total_intent_errors": 14
+    "total_intent_errors": 16
   },
   "per_language_accuracy": {
     "en": {
       "total": 122,
-      "correct": 116,
-      "accuracy": 0.9508
+      "correct": 115,
+      "accuracy": 0.9426
     },
     "ur": {
       "total": 208,
-      "correct": 200,
-      "accuracy": 0.9615
+      "correct": 199,
+      "accuracy": 0.9567
     }
   },
   "per_script_accuracy": {
     "latin": {
       "total": 122,
-      "correct": 116,
-      "accuracy": 0.9508
+      "correct": 115,
+      "accuracy": 0.9426
     },
     "roman_urdu": {
       "total": 146,
-      "correct": 141,
-      "accuracy": 0.9658
+      "correct": 140,
+      "accuracy": 0.9589
     },
     "urdu_script": {
       "total": 62,
@@ -480,15 +498,28 @@
   },
   "response_selection": {
     "total": 330,
-    "valid": 330,
-    "accuracy": 1.0,
-    "sample_errors": []
+    "valid": 328,
+    "accuracy": 0.9939,
+    "sample_errors": [
+      {
+        "text": "Virat Kohli ne kitne runs banaye last match mein?",
+        "intent": "out_of_domain",
+        "reply": "Aap ke liye best options yeh hain: Amir's Sp Burger (PKR 550), Deal 10 (PKR 1000), Deal 11 (PKR 950), Deal 12 (PKR 1200)",
+        "actions": []
+      },
+      {
+        "text": "آج موسم گرم ہے یا سرد؟",
+        "intent": "out_of_domain",
+        "reply": "میرے پاس لائیو موسم یا میچ کی معلومات نہیں ہیں، مگر موسم جیسا بھی ہو گرما گرم زنگر برگر، شوارما اور کومبو ڈیلز (Every da",
+        "actions": []
+      }
+    ]
   },
   "held_out_dialogues": {
-    "dialogues": 10,
-    "turns_total": 26,
-    "turns_passed": 24,
-    "turn_accuracy": 0.9231,
+    "dialogues": 12,
+    "turns_total": 31,
+    "turns_passed": 30,
+    "turn_accuracy": 0.9677,
     "failures": [
       {
         "dialogue": "test_dlg_09_daily_talk_to_order",
@@ -500,61 +531,50 @@
         "got_intent": "clear_cart",
         "got_actions": [],
         "reply": "Your cart is already empty!"
-      },
-      {
-        "dialogue": "test_dlg_04_ood_mid_conversation",
-        "turn": 1,
-        "user": "What combos do you have under 1000?",
-        "reasons": [
-          "intent menu_browse != recommendation"
-        ],
-        "got_intent": "menu_browse",
-        "got_actions": [],
-        "reply": "Deals & Combos mein ye options available hain: Deal 10 (PKR 1000), Deal 11 (PKR 950), Deal 20 (PKR 1250), Deal 9 (PKR 1050), Deal 12 (PKR 12"
       }
     ]
   },
   "training_summary": {
-    "training_seconds": 34.93,
-    "bundle_size_kb": 2304.91,
+    "training_seconds": 15.48,
+    "bundle_size_kb": 2329.8,
     "domain_cv": {
       "selected_model": "lr_c1.0_balanced",
       "selected_threshold": 0.55,
       "top_candidates": [
         {
+          "model": "lr_c4.0_balanced",
+          "threshold": 0.55,
+          "cv_macro_f1": 0.7962,
+          "cv_ood_recall": 0.535,
+          "cv_in_recall": 0.9796
+        },
+        {
           "model": "lr_c2.0_balanced",
           "threshold": 0.55,
-          "cv_macro_f1": 0.7635,
-          "cv_ood_recall": 0.5032,
-          "cv_in_recall": 0.9678
+          "cv_macro_f1": 0.7854,
+          "cv_ood_recall": 0.5414,
+          "cv_in_recall": 0.9715
         },
         {
           "model": "lr_c1.0_balanced",
           "threshold": 0.55,
-          "cv_macro_f1": 0.7613,
-          "cv_ood_recall": 0.5414,
-          "cv_in_recall": 0.9554
+          "cv_macro_f1": 0.7729,
+          "cv_ood_recall": 0.5541,
+          "cv_in_recall": 0.96
         },
         {
           "model": "lr_c4.0_balanced",
-          "threshold": 0.55,
-          "cv_macro_f1": 0.7587,
-          "cv_ood_recall": 0.4586,
-          "cv_in_recall": 0.9777
-        },
-        {
-          "model": "lr_c1.0_balanced",
           "threshold": 0.5,
-          "cv_macro_f1": 0.7577,
-          "cv_ood_recall": 0.465,
-          "cv_in_recall": 0.9752
+          "cv_macro_f1": 0.7586,
+          "cv_ood_recall": 0.4331,
+          "cv_in_recall": 0.9853
         },
         {
           "model": "lr_c2.0_balanced",
           "threshold": 0.5,
-          "cv_macro_f1": 0.7517,
-          "cv_ood_recall": 0.4331,
-          "cv_in_recall": 0.981
+          "cv_macro_f1": 0.7568,
+          "cv_ood_recall": 0.4459,
+          "cv_in_recall": 0.9804
         }
       ]
     },
@@ -563,38 +583,38 @@
       "cv_results": [
         {
           "model": "svc_c1.5_calibrated",
-          "cv_accuracy": 0.8388,
-          "cv_macro_f1": 0.8265
+          "cv_accuracy": 0.8377,
+          "cv_macro_f1": 0.8255
         },
         {
           "model": "svc_c0.8_calibrated",
-          "cv_accuracy": 0.8364,
-          "cv_macro_f1": 0.8246
+          "cv_accuracy": 0.8328,
+          "cv_macro_f1": 0.8203
         },
         {
           "model": "lr_c6.0_balanced",
-          "cv_accuracy": 0.8322,
-          "cv_macro_f1": 0.8221
+          "cv_accuracy": 0.8295,
+          "cv_macro_f1": 0.8191
         },
         {
           "model": "lr_c4.0_balanced",
-          "cv_accuracy": 0.8289,
-          "cv_macro_f1": 0.8197
+          "cv_accuracy": 0.8287,
+          "cv_macro_f1": 0.8188
         },
         {
           "model": "lr_c2.0_balanced",
-          "cv_accuracy": 0.8215,
-          "cv_macro_f1": 0.8139
+          "cv_accuracy": 0.8222,
+          "cv_macro_f1": 0.813
         },
         {
           "model": "lr_c1.0_balanced",
-          "cv_accuracy": 0.8116,
-          "cv_macro_f1": 0.8049
+          "cv_accuracy": 0.8108,
+          "cv_macro_f1": 0.8013
         },
         {
           "model": "cnb_alpha0.3",
-          "cv_accuracy": 0.7736,
-          "cv_macro_f1": 0.7572
+          "cv_accuracy": 0.783,
+          "cv_macro_f1": 0.7714
         }
       ]
     }

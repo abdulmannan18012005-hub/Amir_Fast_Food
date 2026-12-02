@@ -13,10 +13,12 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LocationsRouteImport } from './routes/locations'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCancellationsRouteImport } from './routes/admin/cancellations'
 import { Route as AdminFeedbackRouteImport } from './routes/admin/feedback'
 import { Route as AdminHistoryRouteImport } from './routes/admin/history'
@@ -45,6 +47,11 @@ const CheckoutRoute = CheckoutRouteImport.update({
   path: '/checkout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LocationsRoute = LocationsRouteImport.update({
   id: '/locations',
   path: '/locations',
@@ -63,6 +70,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminCancellationsRoute = AdminCancellationsRouteImport.update({
@@ -106,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/cart': typeof CartRoute
   '/chat': typeof ChatRoute
   '/checkout': typeof CheckoutRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/locations': typeof LocationsRoute
   '/menu': typeof MenuRoute
   '/privacy': typeof PrivacyRoute
@@ -117,12 +130,14 @@ export interface FileRoutesByFullPath {
   '/admin/layout': typeof AdminLayoutRoute
   '/admin/menu': typeof AdminMenuRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cart': typeof CartRoute
   '/chat': typeof ChatRoute
   '/checkout': typeof CheckoutRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/locations': typeof LocationsRoute
   '/menu': typeof MenuRoute
   '/privacy': typeof PrivacyRoute
@@ -134,6 +149,7 @@ export interface FileRoutesByTo {
   '/admin/layout': typeof AdminLayoutRoute
   '/admin/menu': typeof AdminMenuRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -141,6 +157,7 @@ export interface FileRoutesById {
   '/cart': typeof CartRoute
   '/chat': typeof ChatRoute
   '/checkout': typeof CheckoutRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/locations': typeof LocationsRoute
   '/menu': typeof MenuRoute
   '/privacy': typeof PrivacyRoute
@@ -152,6 +169,7 @@ export interface FileRoutesById {
   '/admin/layout': typeof AdminLayoutRoute
   '/admin/menu': typeof AdminMenuRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -160,6 +178,7 @@ export interface FileRouteTypes {
     | '/cart'
     | '/chat'
     | '/checkout'
+    | '/llms.txt'
     | '/locations'
     | '/menu'
     | '/privacy'
@@ -171,12 +190,14 @@ export interface FileRouteTypes {
     | '/admin/layout'
     | '/admin/menu'
     | '/orders/$orderId'
+    | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/cart'
     | '/chat'
     | '/checkout'
+    | '/llms.txt'
     | '/locations'
     | '/menu'
     | '/privacy'
@@ -188,12 +209,14 @@ export interface FileRouteTypes {
     | '/admin/layout'
     | '/admin/menu'
     | '/orders/$orderId'
+    | '/admin'
   id:
     | '__root__'
     | '/'
     | '/cart'
     | '/chat'
     | '/checkout'
+    | '/llms.txt'
     | '/locations'
     | '/menu'
     | '/privacy'
@@ -205,6 +228,7 @@ export interface FileRouteTypes {
     | '/admin/layout'
     | '/admin/menu'
     | '/orders/$orderId'
+    | '/admin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -212,6 +236,7 @@ export interface RootRouteChildren {
   CartRoute: typeof CartRoute
   ChatRoute: typeof ChatRoute
   CheckoutRoute: typeof CheckoutRoute
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
   LocationsRoute: typeof LocationsRoute
   MenuRoute: typeof MenuRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -223,6 +248,7 @@ export interface RootRouteChildren {
   AdminLayoutRoute: typeof AdminLayoutRoute
   AdminMenuRoute: typeof AdminMenuRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
+  AdminIndexRoute: typeof AdminIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -255,6 +281,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CheckoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/locations': {
       id: '/locations'
       path: '/locations'
@@ -281,6 +314,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/cancellations': {
@@ -340,6 +380,7 @@ const rootRouteChildren: RootRouteChildren = {
   CartRoute: CartRoute,
   ChatRoute: ChatRoute,
   CheckoutRoute: CheckoutRoute,
+  LlmsDottxtRoute: LlmsDottxtRoute,
   LocationsRoute: LocationsRoute,
   MenuRoute: MenuRoute,
   PrivacyRoute: PrivacyRoute,
@@ -351,6 +392,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminLayoutRoute: AdminLayoutRoute,
   AdminMenuRoute: AdminMenuRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
+  AdminIndexRoute: AdminIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

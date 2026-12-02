@@ -14,6 +14,19 @@
       ]
     }
   },
+  "general_helpful_fallback": {
+    "en": [
+      "I'm AmirBot — I don't have live web access for outside topics like that, so I want to be honest rather than guess. Whenever you're ready, I'd love to help you explore Amir Fast Food's burgers, shawarma, pizza, deals, delivery rules, or store hours ({hours_display} PKT)!"
+    ],
+    "ur": {
+      "roman_urdu": [
+        "Main AmirBot hoon aur mere paas bahar ki live news, weather ya general internet data ki access nahi hai, is liye ghalat andaaza nahi lagaunga. Lekin main Amir Fast Food ke burgers, shawarma, pizza, deals, delivery charges aur timings ({hours_display} PKT) mein aap ki poori madad kar sakta hoon — aaj kya dekhna chahenge?"
+      ],
+      "urdu_script": [
+        "میں عامر بوٹ ہوں اور میرے پاس بیرونی لائیو معلومات (جیسے موسم یا خبریں) تک رسائی نہیں ہے، اس لیے غلط اندازہ نہیں لگاؤں گا۔ تاہم میں عامر فاسٹ فوڈ کے مینو، ڈیلز، قیمتوں، ڈلیوری اور اوقاتِ کار ({hours_display}) میں آپ کی مکمل مدد کر سکتا ہوں — بتائیں آج کیا آرڈر کریں گے؟"
+      ]
+    }
+  },
   "low_confidence_clarification": {
     "en": [
       "I want to make sure I help you accurately — are you asking about our menu, adding an item, delivery/payment rules, or checking an order? You can also call us at {phone_local}."
@@ -216,16 +229,16 @@
     "checkout_proceed": {
       "en": [
         "Let's move to the checkout steps right here — please enter your contact details. Remember, your order is placed only when you tap Confirm & place order.",
-        "We're currently closed for new orders (ordering hours: {hours_display} PKT). Your cart is saved for when we reopen at 6:00 PM PKT!"
+        "We're currently closed for new orders (ordering hours: {hours_display} PKT). Your cart is saved for when we reopen at {opens_at} PKT!"
       ],
       "ur": {
         "roman_urdu": [
           "Bilkul! Aagay step par chalte hain — apna naam aur phone number enter karein. Order tabhi submit hoga jab aap aakhri Confirm & place order button dabayenge.",
-          "Abhi dukaan band hai ({hours_display} PKT ke darmiyan orders hote hain). Aap ka cart mehfooz hai, sham 6 baje ke baad confirm kar sakte hain!"
+          "Abhi dukaan band hai ({hours_display} PKT ke darmiyan orders hote hain). Aap ka cart mehfooz hai, {opens_at} PKT par dubara confirm kar sakte hain!"
         ],
         "urdu_script": [
           "چلیں چیک آؤٹ مکمل کرتے ہیں — براہ کرم اپنا نام اور فون نمبر درج کریں۔",
-          "اس وقت آن لائن آرڈرز بند ہیں ({hours_display} PKT)۔ شام 6 بجے کے بعد آرڈر کنفرم کیا جا سکتا ہے۔"
+          "اس وقت آن لائن آرڈرز بند ہیں ({hours_display} PKT)۔ {opens_at} کے بعد آرڈر کنفرم کیا جا سکتا ہے۔"
         ]
       }
     },
@@ -264,7 +277,7 @@
           "{shop_name} ka address hai: {branch_address}. Timings: {hours_display} PKT ({shop_status_label}). Phone aur WhatsApp: {phone_local}."
         ],
         "urdu_script": [
-          "عامر فاسٹ فوڈ کا پتہ: {branch_address}۔ اوقاتِ کار: روزانہ شام 6 بجے سے رات 2 بجے تک ({shop_status_label})۔ رابطہ نمبر: {phone_local}۔"
+          "عامر فاسٹ فوڈ کا پتہ: {branch_address}۔ اوقاتِ کار: {hours_display} PKT ({shop_status_label})۔ رابطہ نمبر: {phone_local}۔"
         ]
       }
     },

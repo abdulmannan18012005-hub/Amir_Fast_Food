@@ -1,8 +1,9 @@
-"""Live public menu knowledge loader & verified shop policy constants (zero privileged credentials in Python)."""
+"""Live public menu knowledge loader, dynamic shop hours, & verified shop policy constants."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,6 +13,9 @@ import httpx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 RESPONSES_PATH = BASE_DIR / "datasets" / "responses.json"
+
+DEFAULT_OPEN_TIME = "18:00"
+DEFAULT_CLOSE_TIME = "02:00"
 
 # Grounded constants matching src/lib/shop.ts, /terms, /locations, and /llms.txt
 SHOP_POLICY = {
@@ -36,9 +40,47 @@ _CACHE_TTL_SECONDS = 30.0
 _menu_cache: list[dict[str, Any]] = []
 _categories_cache: list[dict[str, Any]] = []
 _highlights_cache: list[dict[str, Any]] = []
+_shop_hours_cache: dict[str, str] = {"openTime": DEFAULT_OPEN_TIME, "closeTime": DEFAULT_CLOSE_TIME}
 _menu_cache_ts: float = 0.0
 _responses_data: dict[str, Any] | None = None
 _http_client: httpx.Client | None = None
+
+_TIME_24H_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def parse_time_24h(raw: Any) -> tuple[int, int, int, str] | None:
+    """Parse 'HH:MM' into (hour, minute, total_minutes, normalized_HH_MM)."""
+    if not isinstance(raw, str):
+        return None
+    m = _TIME_24H_RE.match(raw.strip())
+    if not m:
+        return None
+    h = int(m.group(1))
+    mn = int(m.group(2))
+    return h, mn, h * 60 + mn, f"{h:02d}:{mn:02d}"
+
+
+def format_time_12h(time_24h: str) -> str:
+    parsed = parse_time_24h(time_24h)
+    if not parsed:
+        return time_24h
+    h, mn, _, _ = parsed
+    period = "PM" if h >= 12 else "AM"
+    h12 = 12 if (h % 12) == 0 else (h % 12)
+    return f"{h12}:{mn:02d} {period}"
+
+
+def format_hours_display(open_time: str, close_time: str) -> str:
+    return f"Every day, {format_time_12h(open_time)} – {format_time_12h(close_time)}"
+
+
+def normalize_shop_hours(raw: dict[str, Any] | None = None) -> dict[str, str]:
+    if isinstance(raw, dict):
+        op = parse_time_24h(raw.get("openTime"))
+        cl = parse_time_24h(raw.get("closeTime"))
+        if op and cl and op[2] != cl[2]:
+            return {"openTime": op[3], "closeTime": cl[3]}
+    return dict(_shop_hours_cache)
 
 
 def get_http_client() -> httpx.Client:
@@ -60,17 +102,57 @@ def invalidate_live_menu_cache() -> None:
     _menu_cache_ts = 0.0
 
 
-def get_shop_status(now_utc: datetime | None = None) -> dict[str, Any]:
-    """Compute live Pakistan Time (UTC+5) open/closed status matching src/lib/shop.ts."""
+def get_pkt_now(now_utc: datetime | None = None) -> datetime:
     utc_now = now_utc or datetime.now(timezone.utc)
-    pkt_now = utc_now + timedelta(hours=5)
+    return utc_now + timedelta(hours=5)
+
+
+def format_pkt_clock(now_utc: datetime | None = None) -> str:
+    pkt = get_pkt_now(now_utc)
+    h = pkt.hour
+    period = "PM" if h >= 12 else "AM"
+    h12 = 12 if (h % 12) == 0 else (h % 12)
+    return f"{h12}:{pkt.minute:02d} {period} PKT"
+
+
+def get_shop_status(
+    now_utc: datetime | None = None,
+    shop_hours: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute live Pakistan Time (UTC+5) open/closed status matching src/lib/shop.ts."""
+    hrs = normalize_shop_hours(shop_hours)
+    open_p = parse_time_24h(hrs["openTime"]) or (18, 0, 18 * 60, "18:00")
+    close_p = parse_time_24h(hrs["closeTime"]) or (2, 0, 2 * 60, "02:00")
+
+    open_mins = open_p[2]
+    close_mins = close_p[2]
+    is_overnight = open_mins > close_mins
+
+    pkt_now = get_pkt_now(now_utc)
     minutes = pkt_now.hour * 60 + pkt_now.minute
-    is_open = minutes >= 18 * 60 or minutes < 2 * 60
+
+    if is_overnight:
+        is_open = minutes >= open_mins or minutes < close_mins
+    else:
+        is_open = open_mins <= minutes < close_mins
+
+    opens_at = format_time_12h(open_p[3])
+    closes_at = format_time_12h(close_p[3])
+    hours_display = format_hours_display(open_p[3], close_p[3])
+
     return {
         "open": is_open,
-        "status_label": "OPEN now (closes 2:00 AM PKT)" if is_open else "CLOSED right now (opens 6:00 PM PKT)",
-        "opens_at": "6:00 PM",
-        "closes_at": "2:00 AM",
+        "status_label": (
+            f"OPEN now (closes {closes_at} PKT)"
+            if is_open
+            else f"CLOSED right now (opens {opens_at} PKT)"
+        ),
+        "opens_at": opens_at,
+        "closes_at": closes_at,
+        "openTime": open_p[3],
+        "closeTime": close_p[3],
+        "hours_display": hours_display,
+        "is_overnight": is_overnight,
     }
 
 
@@ -87,24 +169,30 @@ def _public_supabase_headers() -> tuple[str, dict[str, str]] | None:
     }
 
 
-def get_live_catalog(force_refresh: bool = False) -> dict[str, list[dict[str, Any]]]:
+def get_live_catalog(force_refresh: bool = False) -> dict[str, Any]:
     """Fetch public live menu_items, categories, and restaurant_knowledge with 30s TTL cache.
 
     When called from the trusted Node.js server (src/server/chat.ts), fresh catalog data is
     passed via `catalog_override` per request so this fallback runs only for standalone probes.
     """
-    global _menu_cache, _categories_cache, _highlights_cache, _menu_cache_ts
+    global _menu_cache, _categories_cache, _highlights_cache, _shop_hours_cache, _menu_cache_ts
     now = time.monotonic()
     if not force_refresh and _menu_cache and (now - _menu_cache_ts) < _CACHE_TTL_SECONDS:
         return {
             "menu_items": _menu_cache,
             "categories": _categories_cache,
             "highlights": _highlights_cache,
+            "shop_hours": dict(_shop_hours_cache),
         }
 
     cfg = _public_supabase_headers()
     if cfg is None:
-        return {"menu_items": _menu_cache, "categories": _categories_cache, "highlights": _highlights_cache}
+        return {
+            "menu_items": _menu_cache,
+            "categories": _categories_cache,
+            "highlights": _highlights_cache,
+            "shop_hours": dict(_shop_hours_cache),
+        }
 
     base_url, headers = cfg
     client = get_http_client()
@@ -143,6 +231,15 @@ def get_live_catalog(force_refresh: bool = False) -> dict[str, list[dict[str, An
                             highlights = parsed
                     except Exception:
                         pass
+                elif row.get("title") == "shop_operating_hours" and row.get("content"):
+                    try:
+                        parsed = json.loads(row["content"])
+                        op = parse_time_24h(parsed.get("openTime") if isinstance(parsed, dict) else None)
+                        cl = parse_time_24h(parsed.get("closeTime") if isinstance(parsed, dict) else None)
+                        if op and cl and op[2] != cl[2]:
+                            _shop_hours_cache = {"openTime": op[3], "closeTime": cl[3]}
+                    except Exception:
+                        pass
 
         if r_items.status_code == 200:
             raw_items = r_items.json()
@@ -158,13 +255,25 @@ def get_live_catalog(force_refresh: bool = False) -> dict[str, list[dict[str, An
         "menu_items": _menu_cache,
         "categories": _categories_cache,
         "highlights": _highlights_cache,
+        "shop_hours": dict(_shop_hours_cache),
     }
 
 
-def set_static_test_catalog(menu_items: list[dict[str, Any]], categories: list[dict[str, Any]] | None = None) -> None:
+def set_static_test_catalog(
+    menu_items: list[dict[str, Any]],
+    categories: list[dict[str, Any]] | None = None,
+    shop_hours: dict[str, str] | None = None,
+) -> None:
     """Explicit helper for deterministic unit/eval testing without network dependency."""
-    global _menu_cache, _categories_cache, _menu_cache_ts
+    global _menu_cache, _categories_cache, _shop_hours_cache, _menu_cache_ts
     _menu_cache = list(menu_items)
     if categories is not None:
         _categories_cache = list(categories)
+    if shop_hours:
+        op = parse_time_24h(shop_hours.get("openTime"))
+        cl = parse_time_24h(shop_hours.get("closeTime"))
+        if op and cl and op[2] != cl[2]:
+            _shop_hours_cache = {"openTime": op[3], "closeTime": cl[3]}
+    else:
+        _shop_hours_cache = {"openTime": DEFAULT_OPEN_TIME, "closeTime": DEFAULT_CLOSE_TIME}
     _menu_cache_ts = time.monotonic()

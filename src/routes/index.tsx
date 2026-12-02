@@ -7,7 +7,6 @@ import { useShopStatus } from '../hooks/useShopStatus';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_SITE_LAYOUT, sanitizeMediaPath, type HomeSectionId } from '../lib/layoutContent';
 import { StorefrontLink } from '../components/navigation/StorefrontLink';
-import { SHOP_HOURS_DISPLAY } from '../lib/shop';
 
 export const Route = createFileRoute('/')({
   staleTime: 0,
@@ -106,7 +105,7 @@ function Index() {
                     : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30'
                 }`}>
                   <span className={`w-2 h-2 rounded-full ${shopStatus.open ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  {shopStatus.open ? `Open Now (${SHOP_HOURS_DISPLAY} PKT)` : `Closed · Opens ${shopStatus.opensAtLabel} PKT`}
+                  {shopStatus.open ? `Open Now (${shopStatus.hoursDisplay} PKT)` : `Closed · Opens ${shopStatus.opensAtLabel} PKT`}
                 </span>
               </div>
 

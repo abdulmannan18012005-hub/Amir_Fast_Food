@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { getShopStatus, MAX_ORDERS_PER_DEVICE_PER_DAY, ShopStatus } from '../lib/shop';
 import { getDeviceDailyUsage } from './deviceLimit';
+import { getConfiguredShopHours } from './shopSettings';
 
 export interface ShopStatusResponse extends ShopStatus {
   serverNow: string;
@@ -16,7 +17,8 @@ export const getShopStatusFn = createServerFn({ method: 'GET' })
     if ((import.meta as any).env?.DEV && process.env.SHOP_NOW_OVERRIDE) {
       now = new Date(process.env.SHOP_NOW_OVERRIDE);
     }
-    const status = getShopStatus(now);
+    const configuredHours = await getConfiguredShopHours();
+    const status = getShopStatus(now, configuredHours);
 
     let quota = {
       limit: MAX_ORDERS_PER_DEVICE_PER_DAY,

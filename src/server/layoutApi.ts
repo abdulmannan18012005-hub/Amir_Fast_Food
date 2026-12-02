@@ -10,6 +10,8 @@ import {
   type LayoutPageKey,
   type SiteLayoutConfig,
 } from '../lib/layoutContent';
+import { formatShopHoursDisplay, syncHoursStringInText, type ShopOperatingHours } from '../lib/shop';
+import { getConfiguredShopHours, registerShopHoursInvalidator } from './shopSettings';
 
 const LAYOUT_TABLE = 'site_layout_content';
 const LAYOUT_ROW_ID = 'main';
@@ -281,6 +283,53 @@ export function invalidatePublishedLayoutCache(): void {
   _publishedLayoutInFlight = null;
 }
 
+registerShopHoursInvalidator(invalidatePublishedLayoutCache);
+
+function applyShopHoursToLayout(layout: SiteLayoutConfig, hours: ShopOperatingHours): SiteLayoutConfig {
+  const formattedHours = formatShopHoursDisplay(hours);
+  const syncedLocationsHours = syncHoursStringInText(layout.locations.hoursText || formattedHours, hours);
+  const nextLocationsHours = /Every day,/i.test(syncedLocationsHours)
+    ? syncedLocationsHours
+    : formattedHours;
+
+  const nextSections = (layout.terms?.sections || []).map((sec) => {
+    if (sec.id === 'terms_hours' || /Operational Hours/i.test(sec.title)) {
+      return {
+        ...sec,
+        body: syncHoursStringInText(sec.body, hours),
+      };
+    }
+    return sec;
+  });
+
+  const nextContactItems = (layout.footer?.contactItems || []).map((item) => {
+    if (item.type === 'hours') {
+      const synced = syncHoursStringInText(item.label, hours);
+      return {
+        ...item,
+        label: /Every day,|AM|PM/i.test(synced) ? synced : `${formattedHours} (PKT)`,
+      };
+    }
+    return item;
+  });
+
+  return {
+    ...layout,
+    footer: {
+      ...layout.footer,
+      contactItems: nextContactItems,
+    },
+    locations: {
+      ...layout.locations,
+      hoursText: nextLocationsHours,
+    },
+    terms: {
+      ...layout.terms,
+      sections: nextSections,
+    },
+  };
+}
+
 export const getPublishedLayoutFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<SiteLayoutConfig> => {
     const now = Date.now();
@@ -293,12 +342,16 @@ export const getPublishedLayoutFn = createServerFn({ method: 'GET' }).handler(
 
     const req = (async () => {
       try {
-        const state = await readLayoutStorage();
+        const [state, shopHours] = await Promise.all([
+          readLayoutStorage(),
+          getConfiguredShopHours(),
+        ]);
+        const enriched = applyShopHoursToLayout(state.published, shopHours);
         _publishedLayoutCache = {
-          data: state.published,
+          data: enriched,
           expiresAt: Date.now() + LAYOUT_CACHE_TTL_MS,
         };
-        return state.published;
+        return enriched;
       } catch (err) {
         console.error('[getPublishedLayoutFn] fallback to default:', err);
         return mergeWithLayoutDefaults(DEFAULT_SITE_LAYOUT);

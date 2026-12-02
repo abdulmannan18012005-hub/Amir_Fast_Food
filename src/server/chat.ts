@@ -13,10 +13,11 @@ import {
   SHOP_DELIVERY_FEE_PER_KM,
   SHOP_DELIVERY_MAX_KM,
   SHOP_DELIVERY_RADIUS_FREE_KM,
-  SHOP_HOURS_DISPLAY,
   SHOP_PHONE_LOCAL,
+  getClosedShopMessage,
   getShopStatus,
 } from '../lib/shop';
+import { getConfiguredShopHours, registerShopHoursInvalidator } from './shopSettings';
 import { getSupabaseServer } from '../lib/supabase';
 import { isDealOrHasVariants } from '../lib/variants';
 import { getClientIp, timingSafeCompare } from './auth';
@@ -47,6 +48,8 @@ let cachedMenuTime = 0;
 export function invalidateAmirBotMenuCache() {
   cachedMenuTime = 0;
 }
+
+registerShopHoursInvalidator(invalidateAmirBotMenuCache);
 
 async function refreshMenuCache() {
   if (Date.now() - cachedMenuTime > 30000 || cachedMenu.length === 0) {
@@ -330,6 +333,7 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
       subtotal?: number,
       total?: number,
       shopOpen?: boolean,
+      botState?: Record<string, any>,
     }
   }) => d)
   .handler(async ({ data }) => {
@@ -353,6 +357,9 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
       .slice(-10)
       .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content.substring(0, 500) }));
 
+    const configuredHours = await getConfiguredShopHours();
+    const currentShop = getShopStatus(new Date(), configuredHours);
+
     // Fast deterministic shortcuts (zero Python hop needed)
     const inputLower = trimmedText.toLowerCase();
     if (inputLower === 'where are you' || inputLower === 'location' || inputLower === 'where is the shop') {
@@ -375,7 +382,7 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
       inputLower === 'rules'
     ) {
       return {
-        reply: `Operating hours: ${SHOP_HOURS_DISPLAY} PKT. Free delivery within ${SHOP_DELIVERY_RADIUS_FREE_KM} km, then PKR ${SHOP_DELIVERY_FEE_PER_KM}/km up to ${SHOP_DELIVERY_MAX_KM} km max. ${SHOP_CANCELLATION_POLICY} Full terms: /terms`,
+        reply: `Operating hours: ${currentShop.hoursDisplay} PKT. Free delivery within ${SHOP_DELIVERY_RADIUS_FREE_KM} km, then PKR ${SHOP_DELIVERY_FEE_PER_KM}/km up to ${SHOP_DELIVERY_MAX_KM} km max. ${SHOP_CANCELLATION_POLICY} Full terms: /terms`,
         actions: [],
       };
     }
@@ -386,10 +393,9 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
       inputLower === 'place order' ||
       inputLower === 'proceed'
     ) {
-      const currentShop = getShopStatus();
       if (!currentShop.open) {
         return {
-          reply: `We're closed right now! Ordering is available daily from ${currentShop.opensAtLabel} to ${currentShop.closesAtLabel} (Pakistan Time). Please come back when we open!`,
+          reply: getClosedShopMessage(currentShop),
           actions: [],
         };
       }
@@ -400,32 +406,6 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
     }
 
     await refreshMenuCache();
-
-    // Generic drinks inquiry disambiguation
-    const isGenericDrinkRequest = (
-      inputLower === 'drink' ||
-      inputLower === 'drinks' ||
-      inputLower === 'cold drink' ||
-      inputLower === 'cold drinks' ||
-      inputLower === 'add a drink' ||
-      inputLower === 'add drink' ||
-      inputLower === 'give me a drink' ||
-      inputLower === 'i want a drink' ||
-      inputLower === 'beverage' ||
-      inputLower === 'beverages'
-    );
-    if (isGenericDrinkRequest) {
-      const drinks = cachedMenu.filter(
-        m => (m.category_id === 'cat_drinks' || m.name.toLowerCase().includes('coke') || m.name.toLowerCase().includes('water')) && m.is_available
-      );
-      if (drinks.length > 0) {
-        const listStr = drinks.map(d => `${d.name} (PKR ${d.price})`).join(', ');
-        return {
-          reply: `We have the following drinks available: ${listStr}. Which one would you like me to add?`,
-          actions: [],
-        };
-      }
-    }
 
     // Privileged Active Order Verification remains strictly inside trusted Node.js backend (zero SUPABASE_SERVICE_ROLE_KEY in Python)
     let authorizedOrder: {
@@ -496,6 +476,14 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
           })),
           categories: cachedCategories,
           authorizedOrder,
+          shopHours: {
+            openTime: configuredHours.openTime,
+            closeTime: configuredHours.closeTime,
+            open: currentShop.open,
+            opensAtLabel: currentShop.opensAtLabel,
+            closesAtLabel: currentShop.closesAtLabel,
+            hoursDisplay: currentShop.hoursDisplay,
+          },
         }),
       });
       clearTimeout(timeoutId);
@@ -508,7 +496,7 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
         };
       }
 
-      const pyJson = await pyRes.json() as { reply?: string; actions?: any[] };
+      const pyJson = await pyRes.json() as { reply?: string; actions?: any[]; metadata?: { state?: Record<string, any> } };
       const rawReply = String(pyJson?.reply || '').trim();
       const validatedActions = validatePythonActions(pyJson?.actions || [], data.cartItems);
 
@@ -528,6 +516,7 @@ export const chatWithAmirBot = createServerFn({ method: 'POST' })
       return {
         reply: finalReply || 'Sorry, I could not understand that. Could you please rephrase?',
         actions: validatedActions,
+        botState: pyJson?.metadata?.state || undefined,
       };
     } catch (err: any) {
       clearTimeout(timeoutId);

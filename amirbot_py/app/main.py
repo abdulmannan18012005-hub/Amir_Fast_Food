@@ -37,6 +37,7 @@ class ChatRequest(BaseModel):
     categories: list[dict[str, Any]] | None = Field(default=None, max_length=50)
     highlights: list[dict[str, Any]] | None = Field(default=None, max_length=50)
     authorizedOrder: dict[str, Any] | None = None
+    shopHours: dict[str, Any] | None = None
 
     @field_validator("text")
     @classmethod
@@ -154,6 +155,7 @@ def chat_endpoint(
             flow_context=payload.flowContext,
             catalog_override=catalog_override,
             authorized_order_override=verified_order,
+            shop_hours_override=payload.shopHours,
         )
         return {
             "reply": result["reply"],
@@ -165,6 +167,7 @@ def chat_endpoint(
                 "language": result.get("language"),
                 "script": result.get("script"),
                 "entities": result.get("entities", {}),
+                "state": result.get("state", {}),
             },
         }
     except Exception as exc:

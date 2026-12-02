@@ -1301,6 +1301,23 @@ TRAIN_ITEMS: list[dict] = [
     rec("What is your top burger recommendation?", "recommendation", "en"),
     rec("What pizza combo do you suggest under 1200?", "recommendation", "en"),
     rec("Do you offer burgers individually or in deals?", "availability_check", "en"),
+    # --- Preference & conversational refinement utterances (English, Roman Urdu, Urdu Script) ---
+    rec("I want something spicy and crispy", "recommendation", "en"),
+    rec("Show me spicy burger options", "recommendation", "en"),
+    rec("Any cheesy pizza or loaded item?", "recommendation", "en"),
+    rec("Give me a budget friendly meal under 600", "recommendation", "en"),
+    rec("Something not too spicy please", "recommendation", "en"),
+    rec("Best option for a family dinner", "recommendation", "en"),
+    rec("Mujhe kuch teekha aur crispy chahiye", "recommendation", "ur"),
+    rec("Kam price wala acha burger batayein", "recommendation", "ur"),
+    rec("Spicy mein kaunsi cheez best hai?", "recommendation", "ur"),
+    rec("Cheesy sa kuch suggest karein", "recommendation", "ur"),
+    rec("مجھے کوئی تیکھا اور کرسپی برگر بتائیں", "recommendation", "ur"),
+    rec("کم قیمت میں اچھی ڈیل بتائیں", "recommendation", "ur"),
+    rec("Can you speak English and Urdu?", "daily_small_talk", "en"),
+    rec("Good evening how are you doing?", "daily_small_talk", "en"),
+    rec("Thanks buddy appreciate your help", "goodbye_thanks", "en"),
+    rec("Shukriya dost bohot madad hui", "goodbye_thanks", "ur"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -1933,6 +1950,21 @@ UNSEEN_TEST_DIALOGUES = [
         "turns": [
             {"user": "2 zngr aur 1 cok 0.5l", "expected_intent": "add_to_cart", "expected_actions": ["PROPOSE_ADD", "PROPOSE_ADD"]},
             {"user": "COD fee lagegi kya?", "expected_intent": "payment_policy"},
+        ],
+    },
+    {
+        "id": "test_dlg_09_spicy_burger_followup",
+        "turns": [
+            {"user": "I want a burger", "expected_intent": "add_to_cart", "must_not_mutate_ambiguous": True},
+            {"user": "make it spicy", "expected_intent": "recommendation"},
+            {"user": "add 1 Zinger Burger", "expected_intent": "add_to_cart", "expected_item": "Zinger Burger", "expected_actions": ["PROPOSE_ADD"]},
+        ],
+    },
+    {
+        "id": "test_dlg_10_drink_selection_followup",
+        "turns": [
+            {"user": "add a drink", "expected_intent": "add_to_cart", "must_not_mutate_ambiguous": True},
+            {"user": "Coke 0.5L", "expected_intent": "add_to_cart", "expected_item": "Coke 0.5L", "expected_actions": ["PROPOSE_ADD"]},
         ],
     },
 ]

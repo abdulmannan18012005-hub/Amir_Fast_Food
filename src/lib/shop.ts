@@ -5,9 +5,118 @@ export const SHOP_LNG = 74.259939;
 export const SHOP_PHONE_DISPLAY = '+92 301 4265785';
 export const SHOP_PHONE_LOCAL = '0301 4265785';
 export const SHOP_WHATSAPP = '923014265785';
-export const SHOP_HOURS_DISPLAY = 'Every day, 6:00 PM – 2:00 AM';
+export interface ShopOperatingHours {
+  openTime: string;  // 24h 'HH:MM' in Asia/Karachi
+  closeTime: string; // 24h 'HH:MM' in Asia/Karachi
+  updatedAt?: string;
+}
+
 export const SHOP_HOURS_OPEN = '18:00';
 export const SHOP_HOURS_CLOSE = '02:00';
+export const SHOP_HOURS_DISPLAY = 'Every day, 6:00 PM – 2:00 AM';
+export const DEFAULT_SHOP_HOURS: ShopOperatingHours = {
+  openTime: SHOP_HOURS_OPEN,
+  closeTime: SHOP_HOURS_CLOSE,
+};
+export const SHOP_TIMEZONE = 'Asia/Karachi';
+
+export interface ParsedTime24h {
+  hour: number;
+  minute: number;
+  totalMinutes: number;
+  normalized: string;
+}
+
+export function parseTime24h(raw: unknown): ParsedTime24h | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(trimmed);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const normalized = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  return {
+    hour,
+    minute,
+    totalMinutes: hour * 60 + minute,
+    normalized,
+  };
+}
+
+export function validateShopHours(
+  openTime: unknown,
+  closeTime: unknown
+): { ok: true; value: ShopOperatingHours } | { ok: false; error: string } {
+  const openParsed = parseTime24h(openTime);
+  if (!openParsed) {
+    return { ok: false, error: 'Please choose a valid opening time (HH:MM).' };
+  }
+  const closeParsed = parseTime24h(closeTime);
+  if (!closeParsed) {
+    return { ok: false, error: 'Please choose a valid closing time (HH:MM).' };
+  }
+  if (openParsed.totalMinutes === closeParsed.totalMinutes) {
+    return { ok: false, error: 'Opening and closing times cannot be the same.' };
+  }
+  return {
+    ok: true,
+    value: {
+      openTime: openParsed.normalized,
+      closeTime: closeParsed.normalized,
+    },
+  };
+}
+
+export function normalizeShopHours(raw?: Partial<ShopOperatingHours> | null): ShopOperatingHours {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SHOP_HOURS };
+  const check = validateShopHours(raw.openTime, raw.closeTime);
+  if (!check.ok) return { ...DEFAULT_SHOP_HOURS };
+  return {
+    ...check.value,
+    ...(typeof raw.updatedAt === 'string' && raw.updatedAt ? { updatedAt: raw.updatedAt } : {}),
+  };
+}
+
+export function formatTime12h(time24: string): string {
+  const parsed = parseTime24h(time24);
+  if (!parsed) return time24;
+  const period = parsed.hour >= 12 ? 'PM' : 'AM';
+  const hour12 = parsed.hour % 12 === 0 ? 12 : parsed.hour % 12;
+  return `${hour12}:${String(parsed.minute).padStart(2, '0')} ${period}`;
+}
+
+export function formatShopHoursRange(hours?: Partial<ShopOperatingHours> | null): string {
+  const safe = normalizeShopHours(hours);
+  return `${formatTime12h(safe.openTime)} – ${formatTime12h(safe.closeTime)}`;
+}
+
+export function formatShopHoursDisplay(hours?: Partial<ShopOperatingHours> | null): string {
+  return `Every day, ${formatShopHoursRange(hours)}`;
+}
+
+export function isOvernightSchedule(hours?: Partial<ShopOperatingHours> | null): boolean {
+  const safe = normalizeShopHours(hours);
+  const openParsed = parseTime24h(safe.openTime)!;
+  const closeParsed = parseTime24h(safe.closeTime)!;
+  return openParsed.totalMinutes > closeParsed.totalMinutes;
+}
+
+export function syncHoursStringInText(
+  text: string,
+  hours?: Partial<ShopOperatingHours> | null
+): string {
+  if (typeof text !== 'string' || !text.trim()) return text;
+  const safe = normalizeShopHours(hours);
+  const display = formatShopHoursDisplay(safe);
+  const range = formatShopHoursRange(safe);
+  // Replace "Every day, H:MM AM/PM – H:MM AM/PM" patterns, then standalone default range if present
+  return text
+    .replace(
+      /Every day,\s*\d{1,2}:\d{2}\s*(?:AM|PM)\s*[–-]\s*\d{1,2}:\d{2}\s*(?:AM|PM)/gi,
+      display
+    )
+    .replace(/6:00\s*PM\s*[–-]\s*2:00\s*AM/gi, range);
+}
 export const SHOP_DELIVERY_RADIUS_FREE_KM = 5;
 export const SHOP_DELIVERY_FEE_PER_KM = 100;
 export const SHOP_DELIVERY_MAX_KM = 15;
@@ -47,12 +156,16 @@ export interface ShopStatus {
   open: boolean;
   opensAtLabel: string;
   closesAtLabel: string;
+  openTime: string;
+  closeTime: string;
+  hoursDisplay: string;
+  isOvernight: boolean;
 }
 
-export function getShopStatus(now: Date = new Date()): ShopStatus {
+export function getPktMinutesOfDay(now: Date = new Date()): { hour: number; minute: number; currentMinutes: number } {
   // Compute time in Pakistan Time (Asia/Karachi, UTC+5, no DST) using h23 so midnight is 0, never 24
   const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Karachi',
+    timeZone: SHOP_TIMEZONE,
     hourCycle: 'h23',
     hour: 'numeric',
     minute: 'numeric',
@@ -60,20 +173,38 @@ export function getShopStatus(now: Date = new Date()): ShopStatus {
   const parts = formatter.formatToParts(now);
   const hour = Number(parts.find(p => p.type === 'hour')?.value || 0) % 24;
   const minute = Number(parts.find(p => p.type === 'minute')?.value || 0);
-  const currentMinutes = hour * 60 + minute;
+  return { hour, minute, currentMinutes: hour * 60 + minute };
+}
 
-  const [openH, openM] = SHOP_HOURS_OPEN.split(':').map(Number);    // 18:00 -> 1080
-  const [closeH, closeM] = SHOP_HOURS_CLOSE.split(':').map(Number);  // 02:00 -> 120
-  const openMinutes = openH * 60 + openM;
-  const closeMinutes = closeH * 60 + closeM;
+export function getClosedShopMessage(status: Pick<ShopStatus, 'opensAtLabel' | 'closesAtLabel'>): string {
+  return `Ordering is available daily from ${status.opensAtLabel} to ${status.closesAtLabel} (Pakistan Time). We're closed right now — please try again after ${status.opensAtLabel}.`;
+}
 
-  // Overnight wrap: open 18:00 to 02:00 next day (closing time exclusive: at or after 02:00 is closed)
-  // Shift is active if currentMinutes >= 18:00 OR currentMinutes < 02:00
-  const isOpen = currentMinutes >= openMinutes || currentMinutes < closeMinutes;
+export function getShopStatus(
+  now: Date = new Date(),
+  hours?: Partial<ShopOperatingHours> | null
+): ShopStatus {
+  const safeHours = normalizeShopHours(hours);
+  const { currentMinutes } = getPktMinutesOfDay(now);
+
+  const openParsed = parseTime24h(safeHours.openTime)!;
+  const closeParsed = parseTime24h(safeHours.closeTime)!;
+  const openMinutes = openParsed.totalMinutes;
+  const closeMinutes = closeParsed.totalMinutes;
+  const isOvernight = openMinutes > closeMinutes;
+
+  // Closing time is exclusive: at exact closing minute, shop is closed; at exact opening minute, shop is open.
+  const isOpen = isOvernight
+    ? currentMinutes >= openMinutes || currentMinutes < closeMinutes
+    : currentMinutes >= openMinutes && currentMinutes < closeMinutes;
 
   return {
     open: isOpen,
-    opensAtLabel: '6:00 PM',
-    closesAtLabel: '2:00 AM'
+    opensAtLabel: formatTime12h(safeHours.openTime),
+    closesAtLabel: formatTime12h(safeHours.closeTime),
+    openTime: safeHours.openTime,
+    closeTime: safeHours.closeTime,
+    hoursDisplay: formatShopHoursDisplay(safeHours),
+    isOvernight,
   };
 }

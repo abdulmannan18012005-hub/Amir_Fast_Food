@@ -93,7 +93,7 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=86400, stale-while-revalidate=604800"
+          "value": "public, max-age=60, stale-while-revalidate=300"
         }
       ]
     },
@@ -133,7 +133,7 @@
     },
     {
       "source": "/llms.txt",
-      "destination": "/llms.txt"
+      "destination": "/api/index.js"
     },
     {
       "source": "/api/py/(.*)",

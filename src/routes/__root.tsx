@@ -11,6 +11,8 @@ const HeaderSearch = React.lazy(() => import('../components/navigation/HeaderSea
 import { CustomerInstallPrompt } from '../components/pwa/CustomerInstallPrompt';
 import { getCartSubtotal, updateItemQuantity, removeItem, clearCart, areVariantsEqual } from '../lib/cart';
 import { getPublishedLayoutFn } from '../server/layoutApi';
+import { getPublicShopHoursFn } from '../server/shopSettings';
+import { normalizeShopHours } from '../lib/shop';
 import { PublishedLayoutProvider } from '../lib/layoutContext';
 import {
   formatCopyrightText,
@@ -77,8 +79,11 @@ export const Route = createRootRoute({
   staleTime: 0,
   gcTime: 0,
   loader: async () => {
-    const layout = await getPublishedLayoutFn();
-    return { layout };
+    const [layout, shopHours] = await Promise.all([
+      getPublishedLayoutFn(),
+      getPublicShopHoursFn(),
+    ]);
+    return { layout, shopHours };
   },
   component: RootComponent,
 });
@@ -144,6 +149,7 @@ function ContactRowIcon({ type }: { type: ContactItemType }) {
 function RootComponent() {
   const loaderData = Route.useLoaderData();
   const layout = React.useMemo(() => mergeWithLayoutDefaults(loaderData?.layout), [loaderData?.layout]);
+  const shopHours = React.useMemo(() => normalizeShopHours(loaderData?.shopHours), [loaderData?.shopHours]);
   const location = useLocation();
   const isAdmin = location.pathname.startsWith('/admin');
 
@@ -359,15 +365,15 @@ function RootComponent() {
               {
                 "@type": "OpeningHoursSpecification",
                 "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-                "opens": "18:00",
-                "closes": "02:00"
+                "opens": shopHours.openTime,
+                "closes": shopHours.closeTime
               }
             ]
           })
         }} />
       </head>
       <body className="min-h-[100dvh] flex flex-col font-sans">
-        <PublishedLayoutProvider value={layout}>
+        <PublishedLayoutProvider value={layout} shopHours={shopHours}>
           <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:bg-primary focus:text-primary-foreground focus:px-4 focus:py-2 focus:rounded-lg focus:font-bold">Skip to main content</a>
 
           {/* Public shell: hidden on admin routes */}

@@ -7,7 +7,8 @@ import { requireAdmin, verifyAdminPin, getClientIp, timingSafeCompare } from './
 import { checkRateLimit } from './rateLimit';
 import { isValidTransition, OrderStatus, ORDER_STATUSES } from '../lib/orderStatus';
 import { sendOrderPush, sendAdminOrderPush } from './push';
-import { getShopStatus, MAX_ORDERS_PER_DEVICE_PER_DAY } from '../lib/shop';
+import { getClosedShopMessage, getShopStatus, MAX_ORDERS_PER_DEVICE_PER_DAY } from '../lib/shop';
+import { getConfiguredShopHours } from './shopSettings';
 import { normalizeName, normalizePhone, normalizeAddress, normalizeTid, validateTid } from '../lib/orderValidation';
 import { sanitizeAdminSearchTerm, findOrderIdsByHexFragment, buildSafeOrderOrClause } from './adminSearch';
 import {
@@ -67,15 +68,16 @@ export const createOrder = createServerFn({ method: "POST" })
     try {
     const ip = getClientIp();
     
-    // 0. Opening hours check (server authoritative)
+    // 0. Opening hours check (server authoritative using live Supabase settings)
     let checkNow = new Date();
     if ((import.meta as any).env?.DEV && process.env.SHOP_NOW_OVERRIDE) {
       checkNow = new Date(process.env.SHOP_NOW_OVERRIDE);
     }
-    const shopStatus = getShopStatus(checkNow);
+    const configuredHours = await getConfiguredShopHours();
+    const shopStatus = getShopStatus(checkNow, configuredHours);
     if (!shopStatus.open) {
       throw new UserFacingError(
-        `Ordering is available daily from ${shopStatus.opensAtLabel} to ${shopStatus.closesAtLabel} (Pakistan Time). We're closed right now — please try again after ${shopStatus.opensAtLabel}.`,
+        getClosedShopMessage(shopStatus),
         'shop_closed'
       );
     }

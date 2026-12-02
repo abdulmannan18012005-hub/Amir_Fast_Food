@@ -4,35 +4,35 @@
     "en",
     "ur"
   ],
-  "total_in_domain_examples": 1210,
+  "total_in_domain_examples": 1226,
   "total_ood_examples": 157,
   "intent_counts": {
     "add_to_cart": 104,
     "availability_check": 57,
     "checkout_proceed": 59,
     "clear_cart": 47,
-    "daily_small_talk": 48,
+    "daily_small_talk": 50,
     "delivery_policy": 83,
-    "goodbye_thanks": 48,
+    "goodbye_thanks": 50,
     "greeting": 61,
     "item_price_inquiry": 99,
     "menu_browse": 95,
     "order_track_cancel_complaint": 91,
     "payment_policy": 82,
-    "recommendation": 85,
+    "recommendation": 97,
     "remove_from_cart": 57,
     "shop_info_hours_location": 82,
     "update_cart_qty": 61,
     "view_cart": 51
   },
   "language_counts": {
-    "en": 479,
-    "ur": 731
+    "en": 488,
+    "ur": 738
   },
   "script_counts": {
-    "latin": 479,
-    "roman_urdu": 567,
-    "urdu_script": 164
+    "latin": 488,
+    "roman_urdu": 572,
+    "urdu_script": 166
   },
   "examples": [
     {
@@ -11523,6 +11523,134 @@
     {
       "text": "Do you offer burgers individually or in deals?",
       "intent": "availability_check",
+      "language": "ur",
+      "script": "roman_urdu",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "I want something spicy and crispy",
+      "intent": "recommendation",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Show me spicy burger options",
+      "intent": "recommendation",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Any cheesy pizza or loaded item?",
+      "intent": "recommendation",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Give me a budget friendly meal under 600",
+      "intent": "recommendation",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Something not too spicy please",
+      "intent": "recommendation",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Best option for a family dinner",
+      "intent": "recommendation",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Mujhe kuch teekha aur crispy chahiye",
+      "intent": "recommendation",
+      "language": "ur",
+      "script": "roman_urdu",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Kam price wala acha burger batayein",
+      "intent": "recommendation",
+      "language": "ur",
+      "script": "roman_urdu",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Spicy mein kaunsi cheez best hai?",
+      "intent": "recommendation",
+      "language": "ur",
+      "script": "roman_urdu",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Cheesy sa kuch suggest karein",
+      "intent": "recommendation",
+      "language": "ur",
+      "script": "roman_urdu",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "مجھے کوئی تیکھا اور کرسپی برگر بتائیں",
+      "intent": "recommendation",
+      "language": "ur",
+      "script": "urdu_script",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "کم قیمت میں اچھی ڈیل بتائیں",
+      "intent": "recommendation",
+      "language": "ur",
+      "script": "urdu_script",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Can you speak English and Urdu?",
+      "intent": "daily_small_talk",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Good evening how are you doing?",
+      "intent": "daily_small_talk",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Thanks buddy appreciate your help",
+      "intent": "goodbye_thanks",
+      "language": "en",
+      "script": "latin",
+      "split_group": "core",
+      "entities": {}
+    },
+    {
+      "text": "Shukriya dost bohot madad hui",
+      "intent": "goodbye_thanks",
       "language": "ur",
       "script": "roman_urdu",
       "split_group": "core",

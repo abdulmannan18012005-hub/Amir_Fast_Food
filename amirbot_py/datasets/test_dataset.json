@@ -7,7 +7,7 @@
   "leakage_verified_zero_overlap": true,
   "single_turn_in_domain_count": 290,
   "single_turn_ood_count": 40,
-  "unseen_dialogue_count": 10,
+  "unseen_dialogue_count": 12,
   "intent_counts": {
     "add_to_cart": 24,
     "availability_check": 15,
@@ -3386,6 +3386,46 @@
         {
           "user": "COD fee lagegi kya?",
           "expected_intent": "payment_policy"
+        }
+      ]
+    },
+    {
+      "id": "test_dlg_09_spicy_burger_followup",
+      "turns": [
+        {
+          "user": "I want a burger",
+          "expected_intent": "add_to_cart",
+          "must_not_mutate_ambiguous": true
+        },
+        {
+          "user": "make it spicy",
+          "expected_intent": "recommendation"
+        },
+        {
+          "user": "add 1 Zinger Burger",
+          "expected_intent": "add_to_cart",
+          "expected_item": "Zinger Burger",
+          "expected_actions": [
+            "PROPOSE_ADD"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "test_dlg_10_drink_selection_followup",
+      "turns": [
+        {
+          "user": "add a drink",
+          "expected_intent": "add_to_cart",
+          "must_not_mutate_ambiguous": true
+        },
+        {
+          "user": "Coke 0.5L",
+          "expected_intent": "add_to_cart",
+          "expected_item": "Coke 0.5L",
+          "expected_actions": [
+            "PROPOSE_ADD"
+          ]
         }
       ]
     }

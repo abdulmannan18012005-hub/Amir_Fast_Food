@@ -36,6 +36,7 @@ type ToastInfo = { id: number; msg: string; type: 'success' | 'error' | 'info' }
 
 const STORAGE_KEY = 'amirbot_chat';
 const SESSION_ID_KEY = 'amirbot_session_id';
+const BOT_STATE_KEY = 'amirbot_bot_state';
 const ORDERING_ACTIVE_KEY = 'amirbot_ordering_active';
 const STEP_KEY = 'amirbot_active_step';
 
@@ -319,6 +320,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(BOT_STATE_KEY);
         sessionStorage.setItem(SESSION_ID_KEY, createFreshSessionId());
       } catch { /* ignore */ }
     }
@@ -343,6 +345,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(BOT_STATE_KEY);
         sessionStorage.setItem(SESSION_ID_KEY, createFreshSessionId());
       } catch { /* ignore */ }
     }
@@ -896,8 +899,10 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         return;
       }
 
-      // Check if user replied YES to start ordering
-      if (!isOrderingActive && (lower === 'yes' || lower === 'haan' || lower === 'sure' || lower === 'yes start order')) {
+      // Check if user replied YES specifically to the 6-step order prompt
+      const lastBotMsg = [...messages].reverse().find(m => m.role === 'bot');
+      const askedToStartOrder = Boolean(lastBotMsg?.text?.includes('Would you like to place an order?'));
+      if (!isOrderingActive && askedToStartOrder && (lower === 'yes' || lower === 'haan' || lower === 'sure' || lower === 'yes start order')) {
         startOrdering();
         setIsTyping(false);
         setMessages(prev => [
@@ -1056,6 +1061,14 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
           content: m.text.substring(0, 500),
         }));
 
+      let storedBotState: Record<string, any> | undefined;
+      if (typeof window !== 'undefined') {
+        try {
+          const rawState = sessionStorage.getItem(BOT_STATE_KEY);
+          if (rawState) storedBotState = JSON.parse(rawState);
+        } catch { /* ignore */ }
+      }
+
       const flowContext = {
         step,
         stepName: STEP_NAMES[step - 1] || 'Cart',
@@ -1068,6 +1081,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         subtotal,
         total: subtotal + totalDeliveryFee,
         shopOpen: shopStatus.open,
+        botState: storedBotState,
       };
 
       const activeOrders = getActiveOrders();
@@ -1086,6 +1100,12 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
           flowContext,
         }
       });
+
+      if (res.botState && typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(BOT_STATE_KEY, JSON.stringify(res.botState));
+        } catch { /* ignore */ }
+      }
 
       if (res.actions && res.actions.length > 0) {
         executeActions(res.actions);

@@ -1,14 +1,38 @@
-import { useState, useEffect } from 'react';
-import { getShopStatus, ShopStatus } from '../lib/shop';
+import { useState, useEffect, useRef } from 'react';
+import {
+  formatShopHoursDisplay,
+  formatTime12h,
+  getShopStatus,
+  isOvernightSchedule,
+  normalizeShopHours,
+  parseTime24h,
+  type ShopOperatingHours,
+  type ShopStatus,
+} from '../lib/shop';
+import { useConfiguredShopHours } from '../lib/layoutContext';
 import { getShopStatusFn } from '../server/shopApi';
 
-const DETERMINISTIC_INITIAL_STATUS: ShopStatus = {
-  open: false,
-  opensAtLabel: '6:00 PM',
-  closesAtLabel: '2:00 AM',
-};
+function makeDeterministicStatus(hours: ShopOperatingHours): ShopStatus {
+  const safe = normalizeShopHours(hours);
+  return {
+    open: false,
+    opensAtLabel: formatTime12h(safe.openTime),
+    closesAtLabel: formatTime12h(safe.closeTime),
+    openTime: safe.openTime,
+    closeTime: safe.closeTime,
+    hoursDisplay: formatShopHoursDisplay(safe),
+    isOvernight: isOvernightSchedule(safe),
+  };
+}
 
-function getMsUntilNextPktBoundary(now: Date = new Date()): number {
+export function getMsUntilNextPktBoundary(
+  now: Date = new Date(),
+  hours?: Partial<ShopOperatingHours> | null
+): number {
+  const safe = normalizeShopHours(hours);
+  const openParsed = parseTime24h(safe.openTime)!;
+  const closeParsed = parseTime24h(safe.closeTime)!;
+
   const formatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Karachi',
     hourCycle: 'h23',
@@ -22,27 +46,29 @@ function getMsUntilNextPktBoundary(now: Date = new Date()): number {
   const second = Number(parts.find(p => p.type === 'second')?.value || 0);
   const secOfDay = hour * 3600 + minute * 60 + second;
 
-  const openSec = 18 * 3600; // 18:00 PKT
-  const closeSec = 2 * 3600; // 02:00 PKT
-  let deltaSec = 60;
-  if (secOfDay < closeSec) {
-    deltaSec = closeSec - secOfDay;
-  } else if (secOfDay < openSec) {
-    deltaSec = openSec - secOfDay;
-  } else {
-    deltaSec = 24 * 3600 - secOfDay + closeSec;
-  }
+  const openSec = openParsed.totalMinutes * 60;
+  const closeSec = closeParsed.totalMinutes * 60;
+
+  const deltas = [openSec, closeSec].map((targetSec) => {
+    const diff = targetSec - secOfDay;
+    return diff > 0 ? diff : 24 * 3600 + diff;
+  });
+  const deltaSec = Math.min(...deltas);
   return Math.max(1000, Math.min(deltaSec * 1000 + 250, 60 * 60 * 1000));
 }
 
 export function useShopStatus() {
-  // Deterministic initial value prevents SSR vs browser clock hydration mismatch (#418)
+  const contextHours = useConfiguredShopHours();
+  const latestHoursRef = useRef<ShopOperatingHours>(normalizeShopHours(contextHours));
+  latestHoursRef.current = normalizeShopHours(contextHours);
+
+  // Deterministic initial value (using root loader's configured hours) prevents SSR hydration mismatch (#418)
   const [status, setStatus] = useState<ShopStatus & {
     deviceDailyLimit?: number;
     deviceDailyUsed?: number;
     deviceDailyRemaining?: number;
     deviceResetLabel?: string;
-  }>(DETERMINISTIC_INITIAL_STATUS);
+  }>(() => makeDeterministicStatus(latestHoursRef.current));
 
   useEffect(() => {
     let mounted = true;
@@ -50,15 +76,26 @@ export function useShopStatus() {
 
     const refresh = async () => {
       if (mounted) {
-        setStatus(getShopStatus());
+        setStatus(prev => ({
+          ...prev,
+          ...getShopStatus(new Date(), latestHoursRef.current),
+        }));
       }
       try {
         const res = await getShopStatusFn();
         if (mounted && res) {
+          latestHoursRef.current = normalizeShopHours({
+            openTime: res.openTime,
+            closeTime: res.closeTime,
+          });
           setStatus({
             open: res.open,
             opensAtLabel: res.opensAtLabel,
             closesAtLabel: res.closesAtLabel,
+            openTime: res.openTime,
+            closeTime: res.closeTime,
+            hoursDisplay: res.hoursDisplay,
+            isOvernight: res.isOvernight,
             deviceDailyLimit: res.deviceDailyLimit,
             deviceDailyUsed: res.deviceDailyUsed,
             deviceDailyRemaining: res.deviceDailyRemaining,
@@ -67,7 +104,10 @@ export function useShopStatus() {
         }
       } catch {
         if (mounted) {
-          setStatus(getShopStatus());
+          setStatus(prev => ({
+            ...prev,
+            ...getShopStatus(new Date(), latestHoursRef.current),
+          }));
         }
       }
     };
@@ -77,7 +117,7 @@ export function useShopStatus() {
       boundaryTimer = setTimeout(() => {
         if (!mounted) return;
         refresh().finally(scheduleBoundaryRefresh);
-      }, getMsUntilNextPktBoundary());
+      }, getMsUntilNextPktBoundary(new Date(), latestHoursRef.current));
     };
 
     refresh().finally(scheduleBoundaryRefresh);
@@ -98,8 +138,17 @@ export function useShopStatus() {
       }
     };
 
+    const onHoursUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<ShopOperatingHours>).detail;
+      if (detail?.openTime && detail?.closeTime) {
+        latestHoursRef.current = normalizeShopHours(detail);
+      }
+      refresh().finally(scheduleBoundaryRefresh);
+    };
+
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('amirShopHoursUpdated', onHoursUpdated);
 
     return () => {
       mounted = false;
@@ -107,8 +156,9 @@ export function useShopStatus() {
       if (boundaryTimer) clearTimeout(boundaryTimer);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('amirShopHoursUpdated', onHoursUpdated);
     };
-  }, []);
+  }, [contextHours.openTime, contextHours.closeTime]);
 
   const closedMessage = `Ordering is open daily from ${status.opensAtLabel} to ${status.closesAtLabel} (Pakistan Time). We're closed right now — you can still browse the menu and save items to your cart.`;
 

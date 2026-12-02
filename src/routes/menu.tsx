@@ -10,7 +10,6 @@ import { useShopStatus } from '../hooks/useShopStatus';
 import { getPublishedLayoutFn } from '../server/layoutApi';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_SITE_LAYOUT } from '../lib/layoutContent';
-import { SHOP_HOURS_DISPLAY } from '../lib/shop';
 import { Search, X } from 'lucide-react';
 import type { Category, MenuItem, CartItem } from '../types';
 
@@ -330,7 +329,7 @@ function MenuPage() {
                 : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30'
             }`}>
               <span className={`w-2 h-2 rounded-full ${shopStatus.open ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              <span>{shopStatus.open ? `Ordering Open (${SHOP_HOURS_DISPLAY} PKT)` : `Closed · Opens ${shopStatus.opensAtLabel} PKT`}</span>
+              <span>{shopStatus.open ? `Ordering Open (${shopStatus.hoursDisplay} PKT)` : `Closed · Opens ${shopStatus.opensAtLabel} PKT`}</span>
             </div>
           )}
         </header>

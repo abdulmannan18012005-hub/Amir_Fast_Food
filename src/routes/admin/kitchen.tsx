@@ -7,6 +7,7 @@ import { playKitchenDing, initAudio } from '../../lib/sound';
 import { PinGate } from '../../components/admin/PinGate';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { AdminProvider, useAdminContext } from '../../components/admin/AdminContext';
+import { ShopHoursCard } from '../../components/admin/ShopHoursCard';
 import { Clock, CheckCircle, ChefHat, Truck, XCircle, Volume2, VolumeX, BellRing, Printer, AlertTriangle, Copy, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { subscribeAdminPushFn, sendTestAdminPushFn, getVapidPublicKeyFn } from '../../server/push';
 import { adminCall, clearAdminSession } from '../../lib/adminSession';
@@ -68,7 +69,7 @@ export const Route = createFileRoute('/admin/kitchen')({
   head: () => ({ meta: [{ title: 'Kitchen KDS - Amir Fast Food Admin' }, { name: 'robots', content: 'noindex' }], links: [{ rel: 'manifest', href: '/admin.webmanifest' }] })
 });
 
-function KitchenKDSRoute() {
+export function KitchenKDSRoute() {
   return (
     <PinGate>
       <AdminProvider>
@@ -739,6 +740,9 @@ function KitchenKDS() {
           <span>Offline — orders may be out of date. Reconnecting automatically...</span>
         </div>
       )}
+
+      {/* SHOP OPERATING HOURS SETTING */}
+      <ShopHoursCard />
 
       {/* PENDING PAYMENT REVIEW SECTION */}
       <section className="px-6 pt-4 pb-2">

@@ -249,3 +249,109 @@ def test_admin_cache_invalidation_auth(client: TestClient) -> None:
     r_ok = client.post("/cache/invalidate", headers={"X-AmirBot-Secret": "test-admin-secret-9988"})
     assert r_ok.status_code == 200
     assert r_ok.json()["refreshed"] is True
+
+
+def test_dynamic_shop_hours_boundaries_and_chat_propagation(client: TestClient) -> None:
+    from datetime import datetime, timezone
+    from app.knowledge import get_shop_status
+
+    # Helper: convert PKT (UTC+5) wall-clock hour/minute into UTC datetime
+    def pkt_dt(hour: int, minute: int, day: int = 10) -> datetime:
+        utc_hour = hour - 5
+        utc_day = day
+        if utc_hour < 0:
+            utc_hour += 24
+            utc_day -= 1
+        return datetime(2026, 10, utc_day, utc_hour, minute, tzinfo=timezone.utc)
+
+    overnight = {"openTime": "18:00", "closeTime": "02:00"}
+    assert get_shop_status(pkt_dt(17, 59), overnight)["open"] is False
+    assert get_shop_status(pkt_dt(18, 0), overnight)["open"] is True
+    assert get_shop_status(pkt_dt(23, 59), overnight)["open"] is True
+    assert get_shop_status(pkt_dt(0, 0), overnight)["open"] is True
+    assert get_shop_status(pkt_dt(1, 59), overnight)["open"] is True
+    assert get_shop_status(pkt_dt(2, 0), overnight)["open"] is False
+
+    same_day = {"openTime": "10:00", "closeTime": "22:00"}
+    assert get_shop_status(pkt_dt(9, 59), same_day)["open"] is False
+    assert get_shop_status(pkt_dt(10, 0), same_day)["open"] is True
+    assert get_shop_status(pkt_dt(21, 59), same_day)["open"] is True
+    assert get_shop_status(pkt_dt(22, 0), same_day)["open"] is False
+
+    # Chat respects custom shopHours passed by Node without retraining
+    r_hrs = client.post(
+        "/api/py/chat",
+        json={
+            "text": "What are your shop opening and closing hours?",
+            "session_id": "custom_hours_1",
+            "shopHours": {"openTime": "11:00", "closeTime": "23:00"},
+        },
+    )
+    assert r_hrs.status_code == 200
+    assert "11:00 AM" in r_hrs.json()["reply"]
+    assert "11:00 PM" in r_hrs.json()["reply"]
+
+
+def test_stateless_multi_turn_preferences_across_cold_instances() -> None:
+    from app.engine import AmirBotEngine
+
+    # Simulate Vercel Lambda A and Lambda B with zero shared in-memory sessions
+    lambda_a = AmirBotEngine()
+    lambda_b = AmirBotEngine()
+
+    r1 = lambda_a.handle_message(text="I want a burger", session_id="cust_cold_1")
+    assert r1["actions"] == []
+    assert r1["state"]["last_category"] == "cat_burgers"
+
+    # Turn 2 hits cold Lambda B with persisted client botState + history (Lambda B has EMPTY self.sessions!)
+    r2 = lambda_b.handle_message(
+        text="make it spicy",
+        session_id="cust_cold_1",
+        history=[
+            {"role": "user", "content": "I want a burger"},
+            {"role": "assistant", "content": r1["reply"]},
+        ],
+        flow_context={"botState": r1["state"]},
+    )
+    assert r2["intent"] != "out_of_domain"
+    assert "zinger" in r2["reply"].lower()
+    assert r2["state"]["last_category"] == "cat_burgers"
+    assert "spicy" in r2["state"]["preferences"]
+
+    # Turn 3 switches cleanly to drinks, Turn 4 picks Coke 0.5L without repeating "add"
+    r3 = lambda_a.handle_message(
+        text="add a drink",
+        session_id="cust_cold_2",
+        flow_context={"botState": r2["state"]},
+    )
+    assert r3["actions"] == []
+    assert r3["state"]["last_category"] == "cat_drinks"
+
+    r4 = lambda_b.handle_message(
+        text="Coke 0.5L",
+        session_id="cust_cold_2",
+        history=[
+            {"role": "user", "content": "add a drink"},
+            {"role": "assistant", "content": r3["reply"]},
+        ],
+        flow_context={"botState": r3["state"]},
+    )
+    assert any(a["type"] == "PROPOSE_ADD" and a["name"] == "Coke 0.5L" for a in r4["actions"])
+
+
+def test_graceful_everyday_general_questions_vs_strict_ood(client: TestClient) -> None:
+    r_time = client.post("/chat", json={"text": "What time is it right now?", "session_id": "gen_time_1"})
+    assert r_time.status_code == 200
+    assert "PKT" in r_time.json()["reply"]
+    assert r_time.json()["actions"] == []
+
+    r_math = client.post("/chat", json={"text": "What is 15 + 25?", "session_id": "gen_math_1"})
+    assert r_math.status_code == 200
+    assert "40" in r_math.json()["reply"]
+    assert r_math.json()["actions"] == []
+
+    r_weather = client.post("/chat", json={"text": "What is the weather forecast in Lahore?", "session_id": "gen_wx_1"})
+    assert r_weather.status_code == 200
+    assert "weather" in r_weather.json()["reply"].lower()
+    assert r_weather.json()["actions"] == []
+

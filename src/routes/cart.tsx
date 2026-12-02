@@ -3,7 +3,6 @@ import { seo } from '../lib/seo';
 import React from 'react';
 import { useShopStatus } from '../hooks/useShopStatus';
 import { usePublishedLayout } from '../lib/layoutContext';
-import { SHOP_HOURS_DISPLAY } from '../lib/shop';
 
 export const Route = createFileRoute('/cart')({
   head: () => seo({ title: 'Your Cart - Amir Fast Food', description: 'Review your cart at Amir Fast Food.', path: '/cart' }),
@@ -26,7 +25,7 @@ function CartPage() {
         </div>
         <h1 className="text-3xl font-bold font-display text-foreground">{cartCopy.cartHeading}</h1>
         <p className="text-muted-foreground">
-          {cartCopy.cartDescription} Ordering hours: {SHOP_HOURS_DISPLAY} (PKT).
+          {cartCopy.cartDescription} Ordering hours: {shopStatus.hoursDisplay} (PKT).
         </p>
         {!shopStatus.open && (
           <div role="alert" className="p-3.5 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-2xl text-xs font-semibold leading-relaxed">
