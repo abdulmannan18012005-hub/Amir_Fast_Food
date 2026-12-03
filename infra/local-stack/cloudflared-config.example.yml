@@ -1,0 +1,18 @@
+# Example Named Cloudflare Tunnel config for local-stack (expose ONLY Chatwoot widget/inbox if needed).
+# Never route Postgres (5432), Redis (6379), n8n editor (5678), or WAHA dashboard (3008) to a public hostname!
+#
+# Quick temporary URL (zero domain required, regenerates on restart):
+#   cloudflared tunnel --url http://127.0.0.1:3005
+#
+# Named permanent tunnel (requires free domain DNS in Cloudflare Zero Trust):
+#   cloudflared tunnel create amir-support
+#   cloudflared tunnel route dns amir-support support.yourdomain.com
+#   cloudflared tunnel --config infra/local-stack/cloudflared-config.yml run amir-support
+
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: C:\Users\YOUR_USER\.cloudflared\REPLACE_WITH_TUNNEL_UUID.json
+
+ingress:
+  - hostname: support.yourdomain.com
+    service: http://127.0.0.1:3005
+  - service: http_status:404

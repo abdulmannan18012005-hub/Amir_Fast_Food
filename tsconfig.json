@@ -29,5 +29,11 @@
   },
   "include": [
     "src"
+  ],
+  "exclude": [
+    "src/server",
+    "backend",
+    "node_modules",
+    "dist"
   ]
 }

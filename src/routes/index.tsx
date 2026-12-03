@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { seo } from '../lib/seo';
 import React from 'react';
-import { getCategories, getCategoryImagesFn, getHighlightsFn } from '../server/menu';
-import { getPublishedLayoutFn } from '../server/layoutApi';
+import { getCategories, getCategoryImagesFn, getHighlightsFn, getPublishedLayoutFn } from '../lib/backendApi';
 import { useShopStatus } from '../hooks/useShopStatus';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_SITE_LAYOUT, sanitizeMediaPath, type HomeSectionId } from '../lib/layoutContent';

@@ -1,4 +1,4 @@
-import { createOrder } from '../server/order';
+import { createOrder } from './backendApi';
 import { playSuccessChime } from './sound';
 import { clearCart, getCartSubtotal } from './cart';
 import { clearDraft, getOrCreateDraftIdempotencyKey, rotateDraftIdempotencyKey, OrderDraft } from './orderDraft';
@@ -21,7 +21,7 @@ export interface SubmitOrderResult {
 export async function submitOrder(
   draft: OrderDraft,
   cart: CartItem[],
-  options?: { expectedSubtotal?: number }
+  options?: { expectedSubtotal?: number; turnstileToken?: string }
 ): Promise<SubmitOrderResult> {
   if (!cart || cart.length === 0) {
     return { success: false, code: 'validation', error: 'Your cart is empty.' };
@@ -68,6 +68,7 @@ export async function submitOrder(
 
   try {
     const res = await createOrder({
+      turnstileToken: options?.turnstileToken,
       data: {
         website: honeypot,
         customerName: nameVal.normalized,

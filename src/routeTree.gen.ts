@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CheckoutRouteImport } from './routes/checkout'
-import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LocationsRouteImport } from './routes/locations'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -45,11 +44,6 @@ const ChatRoute = ChatRouteImport.update({
 const CheckoutRoute = CheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
-  id: '/llms.txt',
-  path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LocationsRoute = LocationsRouteImport.update({
@@ -118,7 +112,6 @@ export interface FileRoutesByFullPath {
   '/cart': typeof CartRoute
   '/chat': typeof ChatRoute
   '/checkout': typeof CheckoutRoute
-  '/llms.txt': typeof LlmsDottxtRoute
   '/locations': typeof LocationsRoute
   '/menu': typeof MenuRoute
   '/privacy': typeof PrivacyRoute
@@ -137,7 +130,6 @@ export interface FileRoutesByTo {
   '/cart': typeof CartRoute
   '/chat': typeof ChatRoute
   '/checkout': typeof CheckoutRoute
-  '/llms.txt': typeof LlmsDottxtRoute
   '/locations': typeof LocationsRoute
   '/menu': typeof MenuRoute
   '/privacy': typeof PrivacyRoute
@@ -157,7 +149,6 @@ export interface FileRoutesById {
   '/cart': typeof CartRoute
   '/chat': typeof ChatRoute
   '/checkout': typeof CheckoutRoute
-  '/llms.txt': typeof LlmsDottxtRoute
   '/locations': typeof LocationsRoute
   '/menu': typeof MenuRoute
   '/privacy': typeof PrivacyRoute
@@ -178,7 +169,6 @@ export interface FileRouteTypes {
     | '/cart'
     | '/chat'
     | '/checkout'
-    | '/llms.txt'
     | '/locations'
     | '/menu'
     | '/privacy'
@@ -197,7 +187,6 @@ export interface FileRouteTypes {
     | '/cart'
     | '/chat'
     | '/checkout'
-    | '/llms.txt'
     | '/locations'
     | '/menu'
     | '/privacy'
@@ -216,7 +205,6 @@ export interface FileRouteTypes {
     | '/cart'
     | '/chat'
     | '/checkout'
-    | '/llms.txt'
     | '/locations'
     | '/menu'
     | '/privacy'
@@ -236,7 +224,6 @@ export interface RootRouteChildren {
   CartRoute: typeof CartRoute
   ChatRoute: typeof ChatRoute
   CheckoutRoute: typeof CheckoutRoute
-  LlmsDottxtRoute: typeof LlmsDottxtRoute
   LocationsRoute: typeof LocationsRoute
   MenuRoute: typeof MenuRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -279,13 +266,6 @@ declare module '@tanstack/react-router' {
       path: '/checkout'
       fullPath: '/checkout'
       preLoaderRoute: typeof CheckoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/llms.txt': {
-      id: '/llms.txt'
-      path: '/llms.txt'
-      fullPath: '/llms.txt'
-      preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/locations': {
@@ -380,7 +360,6 @@ const rootRouteChildren: RootRouteChildren = {
   CartRoute: CartRoute,
   ChatRoute: ChatRoute,
   CheckoutRoute: CheckoutRoute,
-  LlmsDottxtRoute: LlmsDottxtRoute,
   LocationsRoute: LocationsRoute,
   MenuRoute: MenuRoute,
   PrivacyRoute: PrivacyRoute,
@@ -397,12 +376,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

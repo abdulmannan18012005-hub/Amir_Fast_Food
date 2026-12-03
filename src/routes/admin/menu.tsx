@@ -17,7 +17,7 @@ import {
   updateHighlightFn,
   reorderHighlightsFn,
   deleteHighlightFn,
-} from '../../server/menu';
+} from '../../lib/backendApi';
 import {
   ChefHat, Pencil, Trash2, Plus, X, Check, Image as ImageIcon,
   AlertTriangle, Search, Sparkles, ArrowRight, ArrowUp, ArrowDown, Loader2, Tag

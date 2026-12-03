@@ -1,0 +1,79 @@
+{
+  "name": "Amir Fast Food - WAHA WhatsApp Incoming Support Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waha-incoming",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "waha-webhook",
+      "name": "WAHA Incoming Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.body.payload?.fromMe }}", "value2": false }],
+          "string": [{ "value1": "={{ $json.body.payload?.body }}", "operation": "isNotEmpty" }]
+        }
+      },
+      "id": "filter-whatsapp-text",
+      "name": "Filter Non-Self Text",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RAILWAY_BACKEND_URL }}/api/integrations/chatwoot-reply",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Outbox-Secret", "value": "={{ $env.OUTBOX_SECRET }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.body.payload.body, customerName: $json.body.payload._data?.notifyName || 'WhatsApp Customer' }) }}"
+      },
+      "id": "get-ai-answer",
+      "name": "Ask Railway Express Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Api-Key", "value": "={{ $env.WAHA_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $json.session || 'default', chatId: $('WAHA Incoming Webhook').item.json.body.payload.from, text: $json.reply }) }}"
+      },
+      "id": "send-whatsapp-reply",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 300]
+    }
+  ],
+  "connections": {
+    "WAHA Incoming Webhook": { "main": [[{ "node": "Filter Non-Self Text", "type": "main", "index": 0 }]] },
+    "Filter Non-Self Text": { "main": [[{ "node": "Ask Railway Express Gemini", "type": "main", "index": 0 }]] },
+    "Ask Railway Express Gemini": { "main": [[{ "node": "Send WhatsApp Reply", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

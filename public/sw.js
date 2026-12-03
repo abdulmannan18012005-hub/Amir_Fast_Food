@@ -1,4 +1,4 @@
-const STATIC = 'static-v2';
+const STATIC = 'static-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -76,14 +76,9 @@ self.addEventListener('notificationclick', (event) => {
 
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
-    self.registration.pushManager.subscribe(event.oldSubscription.options)
-      .then((subscription) => {
-         fetch('/api/push', {
-           method: 'POST',
-           headers: { 'Content-Type': 'application/json' },
-           body: JSON.stringify({ subscription: subscription.toJSON() })
-         }).catch(console.error);
-      })
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      clients.forEach((client) => client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' }));
+    })
   );
 });
 

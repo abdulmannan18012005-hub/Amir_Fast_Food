@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Clock, RotateCcw, Save, CheckCircle2, AlertTriangle, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { useAdminContext } from './AdminContext';
 import { adminCall } from '../../lib/adminSession';
-import { getAdminShopHoursFn, resetShopHoursFn, saveShopHoursFn } from '../../server/shopSettings';
+import { getAdminShopHoursFn, resetShopHoursFn, saveShopHoursFn } from '../../lib/backendApi';
 import {
   DEFAULT_SHOP_HOURS,
   formatShopHoursDisplay,

@@ -34,13 +34,13 @@ import { AdminProvider, useAdminContext } from '../../components/admin/AdminCont
 import { AdminImagePicker } from '../../components/admin/AdminImagePicker';
 import { LinkDestinationPicker } from '../../components/admin/LinkDestinationPicker';
 import { adminCall } from '../../lib/adminSession';
-import { getAdminMenuDataFn } from '../../server/menu';
 import {
+  getAdminMenuDataFn,
   getAdminLayoutFn,
   saveLayoutDraftFn,
   publishLayoutFn,
   resetLayoutPageDefaultFn,
-} from '../../server/layoutApi';
+} from '../../lib/backendApi';
 import {
   DEFAULT_MAP_DESTINATION_URL,
   DEFAULT_SITE_LAYOUT,

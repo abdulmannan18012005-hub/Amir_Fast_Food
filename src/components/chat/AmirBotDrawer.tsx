@@ -6,9 +6,7 @@ import {
   AlertCircle, CheckCircle2, ExternalLink, Clock, Phone, Loader2
 } from 'lucide-react';
 import { playSuccessChime } from '../../lib/sound';
-import { chatWithAmirBot } from '../../server/chat';
-import { reverseGeocodeFn } from '../../server/location';
-import { quoteDeliveryFn } from '../../server/pricingApi';
+import { chatWithAmirBot, reverseGeocodeFn, quoteDeliveryFn } from '../../lib/backendApi';
 import { 
   addToCart, getCart, removeItem, updateItemQuantity, 
   clearCart, getCartSubtotal, lineTotal, areVariantsEqual 

@@ -1,0 +1,125 @@
+{
+  "name": "Amir Fast Food - Outbox Poller, WhatsApp Alerts & Chatwoot Escalation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "seconds", "secondsInterval": 30 }]
+        }
+      },
+      "id": "cron-poller",
+      "name": "Every 30 Seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.RAILWAY_BACKEND_URL }}/api/integrations/outbox/pending?limit=25",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Outbox-Secret", "value": "={{ $env.OUTBOX_SECRET }}" }
+          ]
+        },
+        "options": { "timeout": 8000 }
+      },
+      "id": "fetch-outbox",
+      "name": "Fetch Pending Outbox Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "events",
+        "options": {}
+      },
+      "id": "split-events",
+      "name": "Split Outbox Events",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ev = $input.item.json;\nconst p = ev.payload || {};\nconst t = ev.event_type;\nlet chatId = '';\nlet message = '';\nconst rawPhone = String(p.customerPhone || '').replace(/\\D/g, '');\nif (rawPhone) {\n  chatId = (rawPhone.startsWith('0') ? '92' + rawPhone.slice(1) : rawPhone) + '@c.us';\n}\nif (t === 'order.created') {\n  message = `Amir Fast Food: Order #${p.shortCode} received! Total: PKR ${p.totalPayable} (${p.paymentMethod === 'cod' ? 'COD' : 'Online Transfer - Pending Payment Verification'}).`;\n} else if (t === 'order.payment_approved') {\n  message = `Amir Fast Food: Payment verified! Order #${p.shortCode} is now accepted in our kitchen.`;\n} else if (t === 'order.payment_rejected') {\n  message = `Amir Fast Food: Payment for Order #${p.shortCode} could not be verified (${p.reason || 'see tracking page'}). Call 0301-4265785 for help.`;\n} else if (t === 'order.status_changed') {\n  message = `Amir Fast Food: Order #${p.shortCode} status updated to ${String(p.to || '').replace(/_/g, ' ').toUpperCase()}.`;\n} else if (t === 'refund.requested') {\n  chatId = $env.OWNER_WHATSAPP_JID || '';\n  message = `Refund Request #${p.shortCode} (${p.customerName}, PKR ${p.totalPayable}): ${p.reason}`;\n} else if (t === 'refund.paid') {\n  message = `Amir Fast Food: Refund completed for Order #${p.shortCode} (PKR ${p.refundTotal}).`;\n} else if (t === 'support.escalated') {\n  chatId = $env.OWNER_WHATSAPP_JID || '';\n  message = `Customer Support Escalation (${p.activeOrderId || 'Guest'}): ${p.message}`;\n} else {\n  chatId = $env.OWNER_WHATSAPP_JID || '';\n  message = `Amir Fast Food Event [${t}]: #${p.shortCode || ev.aggregate_id}`;\n}\nreturn [{ json: { ...ev, wahaChatId: chatId, wahaMessage: message } }];"
+      },
+      "id": "format-message",
+      "name": "Format Notification Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [{ "value1": "={{ $json.wahaChatId }}", "operation": "isNotEmpty" }]
+        }
+      },
+      "id": "check-chat-id",
+      "name": "Has Target Chat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Api-Key", "value": "={{ $env.WAHA_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $json.wahaChatId, text: $json.wahaMessage }) }}",
+        "options": { "timeout": 8000 }
+      },
+      "id": "send-waha",
+      "name": "Send via WAHA Core",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1340, 220],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RAILWAY_BACKEND_URL }}/api/integrations/outbox/ack",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Outbox-Secret", "value": "={{ $env.OUTBOX_SECRET }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Format Notification Message').item.json.id, status: 'dispatched' }) }}"
+      },
+      "id": "ack-outbox",
+      "name": "Ack Outbox Event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1560, 300]
+    }
+  ],
+  "connections": {
+    "Every 30 Seconds": { "main": [[{ "node": "Fetch Pending Outbox Events", "type": "main", "index": 0 }]] },
+    "Fetch Pending Outbox Events": { "main": [[{ "node": "Split Outbox Events", "type": "main", "index": 0 }]] },
+    "Split Outbox Events": { "main": [[{ "node": "Format Notification Message", "type": "main", "index": 0 }]] },
+    "Format Notification Message": { "main": [[{ "node": "Has Target Chat?", "type": "main", "index": 0 }]] },
+    "Has Target Chat?": {
+      "main": [
+        [{ "node": "Send via WAHA Core", "type": "main", "index": 0 }],
+        [{ "node": "Ack Outbox Event", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send via WAHA Core": { "main": [[{ "node": "Ack Outbox Event", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

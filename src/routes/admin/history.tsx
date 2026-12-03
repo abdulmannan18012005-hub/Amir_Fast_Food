@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { seo } from '../../lib/seo';
 import React, { useState, useEffect, useRef } from 'react';
-import { getCompletedOrdersFn } from '../../server/order';
+import { getCompletedOrdersFn } from '../../lib/backendApi';
 import { ChefHat, Search, Calendar, RefreshCcw, X } from 'lucide-react';
 import { PinGate } from '../../components/admin/PinGate';
 import { AdminNav } from '../../components/admin/AdminNav';

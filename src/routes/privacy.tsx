@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { seo } from '../lib/seo';
-import { getPublishedLayoutFn } from '../server/layoutApi';
+import { getPublishedLayoutFn } from '../lib/backendApi';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_SITE_LAYOUT } from '../lib/layoutContent';
 import React from 'react';

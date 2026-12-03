@@ -1,45 +1,28 @@
 # Amir Fast Food
-A real-time, serverless food ordering application for Amir Fast Food in Lahore, Pakistan.
+
+A decoupled, zero-cost-tier food ordering & kitchen operations platform for Amir Fast Food in Kakazai, Lahore, Pakistan.
 
 ## Tech Stack
-- **Framework**: React 19 + TanStack Start (SSR + Server Functions)
-- **Styling**: Tailwind CSS v3
-- **Database**: Supabase (PostgreSQL) + Realtime
-- **Hosting**: Vercel (Edge/Node Serverless)
-- **Maps**: Nominatim OpenStreetMap (Reverse & Forward Geocoding)
-- **Push**: Web Push API with VAPID
-- **AI**: Google Gemini (`gemini-3.5-flash-lite` via `@google/genai`, AmirBot)
+- **Frontend**: React 19 + TanStack Router SPA + Tailwind CSS v3, hosted on **Vercel** (`dist/`)
+- **Backend**: Standalone Node.js + Express REST API (`backend/`), hosted on **Railway Free**
+- **Database & Realtime**: **Supabase PostgreSQL** (RLS, Atomic RPCs, Outbox, Realtime)
+- **AI Chatbot**: **Google Gemini 3.1 Flash-Lite** (`gemini-3.1-flash-lite` via `@google/genai`) powering AmirBot & Chatwoot/WAHA support replies
+- **Media Storage**: **Cloudinary Free** (signed direct uploads + private `authenticated` refund proofs) with Supabase Storage fallback
+- **Email**: **Gmail REST API** (OAuth2 `gmail.send`) with conditional **Brevo HTTPS** fallback
+- **Bot Protection & Edge**: **Cloudflare Turnstile** + Cloudflare Tunnel
+- **Local Ops Automation**: Docker Compose (`infra/local-stack/`) running **Chatwoot CE**, **n8n CE**, and **WAHA Core**
 
-## Features
-- **Client App**: PWA, Offline support, Geofenced delivery calculation, Push notifications for order status, Real-time tracking polling.
-- **Admin App**: PIN-gated (`/admin/*`), Live kitchen board (auto-refreshes every 5s), Menu editor with availability toggles, Order history with PKT day bounds.
+## Local Development
 
-## Limitations
-- No true virtual wallet (payment is COD or generic Online Transfer via TID).
-- No CSV export or multi-branch features.
-- No image upload (images are linked via URL in the menu editor).
+```powershell
+# 1. Start Express Backend (http://localhost:4000)
+cd backend
+npm install
+npm run dev
 
-## Development
-```bash
+# 2. In a second terminal, start Frontend SPA (http://localhost:3000)
 npm install
 npm run dev
 ```
 
-## Database Requirements
-The backend relies on Supabase PostgreSQL with strict Row Level Security (RLS):
-
-- **Private Tables (RLS enabled, zero anon/authenticated policies; service role only):**
-  - `orders`: `id`, `user_id`, `total_amount`, `delivery_fee`, `payment_method`, `payment_trx_id`, `payment_verified_at`, `status`, `delivery_address`, `customer_name`, `customer_phone`, `customer_email`, `cancel_reason`, `created_at`, `status_changed_at`.
-  - `order_items`: `id`, `order_id`, `menu_item_id`, `quantity`, `unit_price`, `selected_variants`.
-  - `push_subscriptions`: `id`, `order_id`, `role`, `endpoint`, `p256dh`, `auth`, `user_agent`, `created_at`.
-  - `restaurant_knowledge`: `id`, `title`, `content`, `embedding`.
-  - `rate_limits`: `key`, `count`, `window_start`.
-  - `app_settings`: `key`, `value`, `updated_at`.
-
-- **Publicly Readable Tables (RLS enabled, SELECT policy for anon/authenticated, write-blocked):**
-  - `menu_items`: `id`, `category_id`, `sub_category`, `name`, `description`, `price`, `image_url`, `is_available`, `variants`.
-  - `categories`: `id`, `name`, `slug`, `sort_order`.
-
-- **Protected Database Functions (REVOKE EXECUTE from public, anon, authenticated):**
-  - `process_order` (atomic checkout processor; executed by service role only).
-  - `rate_limit_hit` (distributed sliding-window rate limiter; executed by service role only).
+See [docs/INFRASTRUCTURE_SETUP.md](docs/INFRASTRUCTURE_SETUP.md) for Railway Free deployment, Cloudinary migration, Gmail OAuth2 token generation, and local Docker setup.

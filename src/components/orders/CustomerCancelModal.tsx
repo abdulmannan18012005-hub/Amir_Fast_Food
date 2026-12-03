@@ -2,7 +2,10 @@ import React, { useState, useRef } from 'react';
 import { X, Upload, AlertTriangle, ShieldCheck, CheckCircle2, Loader2, Image as ImageIcon } from 'lucide-react';
 import { LiveOrder } from '../../hooks/useLiveOrder';
 import { getCancellationToken } from '../../lib/activeOrders';
-import { uploadCancellationProofFn, cancelOrderCustomerFn } from '../../server/cancellationApi';
+import { uploadFileDirectToCloudinary } from '../../lib/apiClient';
+import { signCancellationProofUploadFn, uploadCancellationProofFn, cancelOrderCustomerFn } from '../../lib/backendApi';
+import { getPublicRuntimeConfig } from '../../lib/runtimeConfig';
+import { TurnstileWidget } from '../security/TurnstileWidget';
 import { SHOP_PHONE_LOCAL } from '../../lib/shop';
 
 interface CustomerCancelModalProps {
@@ -28,6 +31,7 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -105,32 +109,50 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
 
       // 1. Upload proof if online transfer
       if (isOnline && file) {
-        const base64Data = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(new Error('Failed to read image file.'));
-          reader.readAsDataURL(file);
-        });
+        const cfg = await getPublicRuntimeConfig();
+        if (cfg.cloudinaryEnabled) {
+          const signed = await signCancellationProofUploadFn(
+            {
+              orderId: order.id,
+              cancellationToken: token,
+              mimeType: file.type,
+              fileSizeBytes: file.size,
+              fileName: file.name,
+            },
+            turnstileToken
+          );
+          const uploaded = await uploadFileDirectToCloudinary(file, signed);
+          proofPath = `cloudinary:authenticated:${uploaded.format || 'png'}:${uploaded.publicId}`;
+        } else {
+          const base64Data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = () => reject(new Error('Failed to read image file.'));
+            reader.readAsDataURL(file);
+          });
 
-        const uploadRes = await uploadCancellationProofFn({
-          data: {
-            orderId: order.id,
-            cancellationToken: token,
-            fileName: file.name,
-            mimeType: file.type,
-            base64Data
+          const uploadRes = await uploadCancellationProofFn({
+            turnstileToken,
+            data: {
+              orderId: order.id,
+              cancellationToken: token,
+              fileName: file.name,
+              mimeType: file.type,
+              base64Data
+            }
+          });
+
+          if (!uploadRes.success || !uploadRes.proofPath) {
+            throw new Error(typeof uploadRes.error === 'string' ? uploadRes.error : 'Failed to upload payment proof. Please try again.');
           }
-        });
 
-        if (!uploadRes.success || !uploadRes.proofPath) {
-          throw new Error(typeof uploadRes.error === 'string' ? uploadRes.error : 'Failed to upload payment proof. Please try again.');
+          proofPath = uploadRes.proofPath;
         }
-
-        proofPath = uploadRes.proofPath;
       }
 
       // 2. Submit cancellation
       const cancelRes = await cancelOrderCustomerFn({
+        turnstileToken,
         data: {
           orderId: order.id,
           cancellationToken: token,
@@ -315,6 +337,8 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
               <span>{errorMsg}</span>
             </div>
           )}
+
+          <TurnstileWidget onTokenChange={setTurnstileToken} action="cancellation" className="flex justify-center" />
 
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">

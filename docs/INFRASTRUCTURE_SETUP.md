@@ -1,0 +1,100 @@
+# Amir Fast Food — Free-Tier Infrastructure Setup Guide
+
+All services below use **$0 free plans with zero credit card upgrades**.
+
+---
+
+## 1. Apply Supabase Outbox Migration
+
+1. Open your Supabase project -> **SQL Editor**.
+2. Paste and run [`docs/sql/20261203_07_integration_outbox.sql`](sql/20261203_07_integration_outbox.sql).
+3. Verify `public.integration_events` exists and RLS is enabled with no public/anon policies.
+
+---
+
+## 2. Deploy Backend to Railway Free (`$0` Plan — Do NOT Add Payment Card)
+
+1. Create a Railway account and connect your GitHub repository.
+2. Create a **Single Service** from the repo and set **Root Directory** to `backend`.
+   - `backend/railway.json` and `backend/Dockerfile` automatically configure build (`npm run build`), start (`node dist/server.js`), healthcheck (`/health`), and 384 MB V8 memory cap for Railway's 0.5 GB container limit.
+3. Add **Railway Variables** (from `docs/ENV.md`):
+   - `PORT=4000`, `NODE_ENV=production`
+   - `FRONTEND_ORIGINS=https://amir-fast-food.vercel.app`
+   - `ADMIN_COOKIE_SAME_SITE=none`
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+   - `ADMIN_PIN`, `ADMIN_SESSION_SECRET` (64 random hex chars: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`)
+   - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.1-flash-lite`
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+   - `GMAIL_USER`, `GMAIL_SENDER_NAME`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`
+   - `CLOUDFLARE_TURNSTILE_SITE_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
+   - `OUTBOX_SECRET` (64 random hex chars matching `infra/local-stack/.env.docker`)
+4. Generate a Railway public domain (`https://<service>.up.railway.app`) and verify `GET /health` returns `{ ok: true }`.
+
+---
+
+## 3. Configure Vercel Frontend SPA
+
+1. Keep Vercel on the **Hobby ($0) plan** deploying static files (`dist/`). No Vercel Serverless Functions are required anymore.
+2. In **Vercel -> Project Settings -> Environment Variables**, add ONLY public `VITE_` variables:
+   - `VITE_API_BASE_URL=https://<your-railway-domain>.up.railway.app`
+   - `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` (used for live order Realtime tracking subscriptions)
+   - Optional: `VITE_TURNSTILE_SITE_KEY`, `VITE_CLOUDINARY_CLOUD_NAME`
+3. Trigger a Vercel redeploy so `dist/` embeds `VITE_API_BASE_URL`.
+
+---
+
+## 4. Configure Cloudinary Free Media Storage
+
+1. Create a free Cloudinary account (no card required). Copy Cloud Name, API Key, and API Secret to `.env` & Railway.
+2. Preview & run media migration once locally:
+   ```powershell
+   node scripts/migrate-media-to-cloudinary.mjs
+   node scripts/migrate-media-to-cloudinary.mjs --apply
+   ```
+3. Same-origin PWA icons (`/icons/*`, `/favicon.ico`) remain served directly from Vercel `/public` for offline PWA install compatibility.
+4. Customer cancellation/refund proofs use `type: "authenticated"` in Cloudinary so proofs are private and viewable only via time-limited signed URLs generated for authenticated admins.
+
+---
+
+## 5. Configure Gmail REST API OAuth2 (`gmail.send` Scope)
+
+Railway blocks outbound SMTP ports (465/587), so emails use HTTPS `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`.
+
+1. In Google Cloud Console, enable **Gmail API**.
+2. Configure OAuth Consent Screen -> Add scope `https://www.googleapis.com/auth/gmail.send`.
+   - **IMPORTANT:** If your Google OAuth app remains in **Testing** status, Google expires refresh tokens after **7 days**. Publish to **In Production** (external app; click Advanced -> Proceed once during personal owner authorization if unverified) or add **Brevo Free** (`BREVO_API_KEY`) as automatic HTTPS fallback.
+3. Create OAuth 2.0 Client ID (Desktop or Web) with authorized redirect URI: `http://127.0.0.1:4289/oauth2callback`.
+4. Add `GMAIL_CLIENT_ID` & `GMAIL_CLIENT_SECRET` to root `.env`, then run:
+   ```powershell
+   node scripts/setup-gmail-oauth.mjs
+   ```
+5. Save the printed `GMAIL_REFRESH_TOKEN` in `.env` and Railway Variables.
+
+---
+
+## 6. Local Docker Ops Stack (Chatwoot CE, n8n, WAHA Core)
+
+Install **Docker Desktop for Windows** and **cloudflared** (`winget install Cloudflare.cloudflared`), then:
+
+```powershell
+Copy-Item infra\local-stack\.env.docker.example infra\local-stack\.env.docker
+# Edit infra\local-stack\.env.docker with strong local passwords + RAILWAY_BACKEND_URL + OUTBOX_SECRET
+.\infra\local-stack\scripts\start-stack.ps1
+```
+
+- **Chatwoot CE:** `http://127.0.0.1:3005` (create inbox -> copy `CHATWOOT_WEBSITE_TOKEN` -> add Chatwoot Agent Bot webhook `http://n8n:5678/webhook/chatwoot-webhook`).
+- **n8n CE:** `http://127.0.0.1:5678` (import workflows from `automation/n8n/workflows/`).
+- **WAHA Core:** `http://127.0.0.1:3008` (scan WhatsApp Web QR code once -> persistent Docker volume `amir_waha_sessions`).
+- **Cloudflare Quick Tunnel (for widget access from HTTPS Vercel):**
+  ```powershell
+  .\infra\local-stack\scripts\quick-tunnel.ps1
+  ```
+  *(Note: Quick Tunnel URLs change on restart; set `CHATWOOT_PUBLIC_URL` + `CHATWOOT_WEBSITE_TOKEN` on Railway only while tunnel is active, or attach a free custom domain via Named Tunnel.)*
+
+---
+
+## 7. Security Safeguards
+
+- **Never** expose `postgres`, `redis`, `n8n` editor (`5678`), or `waha` dashboard (`3008`) publicly through Cloudflare Tunnel — only route Chatwoot (`3005`) if needed.
+- **Cloudflare Turnstile:** Create a free Turnstile widget for `amir-fast-food.vercel.app` and `localhost`, then set `CLOUDFLARE_TURNSTILE_SITE_KEY` & `CLOUDFLARE_TURNSTILE_SECRET_KEY` on Railway (+ `VITE_TURNSTILE_SITE_KEY` on Vercel).

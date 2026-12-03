@@ -65,8 +65,8 @@ assert.equal(fs.existsSync(path.join(ROOT, 'amirbot_py')), false, 'amirbot_py mu
 assert.equal(fs.existsSync(path.join(ROOT, 'api', 'py')), false, 'api/py must be deleted');
 assert.equal(fs.existsSync(path.join(ROOT, 'requirements.txt')), false, 'requirements.txt must be deleted');
 assert.equal(fs.existsSync(path.join(ROOT, '.python-version')), false, '.python-version must be deleted');
-assert.equal(gemini.GEMINI_MODEL_ID, 'gemini-3.5-flash-lite');
-assert.equal(gemini.getConfiguredGeminiModel(), 'gemini-3.5-flash-lite');
+assert.equal(gemini.GEMINI_MODEL_ID, 'gemini-3.1-flash-lite');
+assert.equal(gemini.getConfiguredGeminiModel(), 'gemini-3.1-flash-lite');
 
 const geminiSrc = fs.readFileSync(path.join(ROOT, 'src/server/geminiChat.ts'), 'utf8');
 assert.match(geminiSrc, /from '@google\/genai'/);

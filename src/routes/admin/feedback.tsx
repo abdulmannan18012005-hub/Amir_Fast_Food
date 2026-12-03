@@ -18,7 +18,7 @@ import {
   type AdminFeedbackStats,
   type AdminFeedbackResponse,
   type AdminFeedbackOrderDetails,
-} from '../../server/feedbackApi';
+} from '../../lib/backendApi';
 
 export const Route = createFileRoute('/admin/feedback')({
   head: () => Object.assign(

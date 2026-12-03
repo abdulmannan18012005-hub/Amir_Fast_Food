@@ -1,0 +1,203 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: amir-local-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LOCAL_PG_USER}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD}
+      POSTGRES_DB: ${CHATWOOT_DB_NAME:-chatwoot_production}
+    volumes:
+      - amir_pg_data:/var/lib/postgresql/data
+      - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/01-init-dbs.sql:ro
+    networks:
+      - amir_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_PG_USER} -d ${CHATWOOT_DB_NAME:-chatwoot_production}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: amir-local-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes:
+      - amir_redis_data:/data
+    networks:
+      - amir_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  chatwoot-prepare:
+    image: chatwoot/chatwoot:v3.16.0
+    container_name: amir-chatwoot-prepare
+    profiles: ["init"]
+    command: ["bundle", "exec", "rails", "db:chatwoot_prepare"]
+    env_file:
+      - .env.docker
+    environment:
+      RAILS_ENV: production
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+      FRONTEND_URL: ${CHATWOOT_FRONTEND_URL:-http://localhost:3005}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DATABASE: ${CHATWOOT_DB_NAME:-chatwoot_production}
+      POSTGRES_USERNAME: ${LOCAL_PG_USER}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ENABLE_ACCOUNT_SIGNUP: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - amir_internal
+
+  chatwoot-web:
+    image: chatwoot/chatwoot:v3.16.0
+    container_name: amir-chatwoot-web
+    restart: unless-stopped
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:3005:3000"
+    environment:
+      RAILS_ENV: production
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+      FRONTEND_URL: ${CHATWOOT_FRONTEND_URL:-http://localhost:3005}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DATABASE: ${CHATWOOT_DB_NAME:-chatwoot_production}
+      POSTGRES_USERNAME: ${LOCAL_PG_USER}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ACTIVE_STORAGE_SERVICE: local
+      RAILS_LOG_TO_STDOUT: "true"
+      LOG_LEVEL: info
+      ENABLE_ACCOUNT_SIGNUP: "false"
+    volumes:
+      - amir_chatwoot_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - amir_internal
+    mem_limit: 900m
+
+  chatwoot-worker:
+    image: chatwoot/chatwoot:v3.16.0
+    container_name: amir-chatwoot-worker
+    restart: unless-stopped
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    environment:
+      RAILS_ENV: production
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+      FRONTEND_URL: ${CHATWOOT_FRONTEND_URL:-http://localhost:3005}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DATABASE: ${CHATWOOT_DB_NAME:-chatwoot_production}
+      POSTGRES_USERNAME: ${LOCAL_PG_USER}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ACTIVE_STORAGE_SERVICE: local
+      RAILS_LOG_TO_STDOUT: "true"
+    volumes:
+      - amir_chatwoot_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - amir_internal
+    mem_limit: 700m
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.72.1
+    container_name: amir-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      GENERIC_TIMEZONE: ${N8N_TIMEZONE:-Asia/Karachi}
+      TZ: ${N8N_TIMEZONE:-Asia/Karachi}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: ${N8N_DB_NAME:-n8n_db}
+      DB_POSTGRESDB_USER: ${LOCAL_PG_USER}
+      DB_POSTGRESDB_PASSWORD: ${LOCAL_PG_PASSWORD}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # Allow n8n workflow nodes to read bridge configuration env vars safely
+      RAILWAY_BACKEND_URL: ${RAILWAY_BACKEND_URL}
+      OUTBOX_SECRET: ${OUTBOX_SECRET}
+      CHATWOOT_API_ACCESS_TOKEN: ${CHATWOOT_API_ACCESS_TOKEN}
+      CHATWOOT_ACCOUNT_ID: ${CHATWOOT_ACCOUNT_ID:-1}
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      OWNER_WHATSAPP_JID: ${OWNER_WHATSAPP_JID}
+    volumes:
+      - amir_n8n_data:/home/node/.n8n
+      - ../../automation/n8n/workflows:/home/node/workflows:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - amir_internal
+    mem_limit: 512m
+
+  waha:
+    image: devlikeapro/waha:latest-2025.2.3
+    container_name: amir-waha-core
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3008:3000"
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      WAHA_DASHBOARD_ENABLED: "true"
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-amir_admin}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
+    volumes:
+      - amir_waha_sessions:/app/.sessions
+    networks:
+      - amir_internal
+    mem_limit: 650m
+
+  cloudflared:
+    image: cloudflare/cloudflared:2024.11.1
+    container_name: amir-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARED_TUNNEL_TOKEN}"]
+    networks:
+      - amir_internal
+    depends_on:
+      - chatwoot-web
+
+volumes:
+  amir_pg_data:
+  amir_redis_data:
+  amir_chatwoot_storage:
+  amir_n8n_data:
+  amir_waha_sessions:
+
+networks:
+  amir_internal:
+    driver: bridge

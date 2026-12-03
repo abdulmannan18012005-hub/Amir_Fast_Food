@@ -2,9 +2,8 @@ import { friendlyMessage } from '../lib/errors';
 import { SHOP_PHONE_LOCAL, SHOP_WHATSAPP, SHOP_PAYMENT_VERIFICATION_NOTE } from '../lib/shop';
 import React, { useState, useEffect, useRef } from 'react';
 import { createFileRoute, useNavigate, Link } from '@tanstack/react-router';
-import { reverseGeocodeFn } from '../server/location';
-import { quoteDeliveryFn } from '../server/pricingApi';
-import { refreshCartPricesFn } from '../server/menu';
+import { reverseGeocodeFn, quoteDeliveryFn, refreshCartPricesFn } from '../lib/backendApi';
+import { TurnstileWidget } from '../components/security/TurnstileWidget';
 import { safeJson } from '../lib/storage';
 import { seo } from '../lib/seo';
 import { getCartSubtotal, saveCart, getValidCompareAtPrice } from '../lib/cart';
@@ -40,6 +39,7 @@ function CheckoutPage() {
   const [priceNotice, setPriceNotice] = useState<{ oldSubtotal: number; newSubtotal: number; unavailableNames: string[]; updatedCart: CartItem[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const submittingRef = useRef(false);
   const quoteSeqRef = useRef(0);
   
@@ -319,7 +319,7 @@ function CheckoutPage() {
         payment: { method: paymentMethod, chosen: true, trxId }
       };
 
-      const res = await submitOrder(currentDraft, cartItems, { expectedSubtotal: subtotal });
+      const res = await submitOrder(currentDraft, cartItems, { expectedSubtotal: subtotal, turnstileToken });
 
       if (!res.success) {
         if (res.code === 'price_changed' && typeof res.currentSubtotal === 'number') {
@@ -612,6 +612,8 @@ function CheckoutPage() {
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 w-5 h-5 accent-red-600 rounded flex-shrink-0" />
                   <span className="text-sm font-medium leading-tight">Orders can be cancelled on the tracking page only while status is "Order Received" (before kitchen preparation starts). Once preparation begins, online cancellation closes. I agree and wish to place my order.</span>
                 </label>
+
+                <TurnstileWidget onTokenChange={setTurnstileToken} action="checkout" className="mb-4 flex justify-center" />
 
                 <div className="flex gap-4 pt-6 mt-6 border-t border-border">
                   <button onClick={() => setStep(1)} className="w-1/3 bg-accent text-foreground font-bold py-3.5 rounded-xl hover:bg-accent/80 transition-colors">Back</button>

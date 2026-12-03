@@ -1,35 +1,27 @@
-# System Architecture & Directory Structure — Amir Fast Food AI
+# System Architecture — Amir Fast Food
 
-## 1. App Flow
-Client Interaction -> Cart Configuration -> Atomic Server Function (`createServerFn`) -> PostgreSQL Transaction (Wallet Debit / Order Row Created) -> Supabase Realtime (CDC WebSocket) -> Admin KDS Screen Chimes -> Async Background Webhook (Email Receipt + WhatsApp Dispatch) -> Client Order Tracker.
+## 1. Decoupled Production Flow
+- **Vercel Static SPA (`src/`, built to `dist/`)** renders storefront, cart, checkout, tracking, AmirBot drawer, and Admin KDS pages, sending API requests via `VITE_API_BASE_URL` with credentials included.
+- **Railway Free Express Server (`backend/`)** validates Turnstile tokens, Admin sessions (`HttpOnly` signed cookies + `admin_sessions` DB), rate limits, device quotas, pricing, Shop Operating Hours (`Asia/Karachi`), Cloudinary upload signatures, Gmail REST API emails, and writes durable events into Supabase (`integration_events` outbox).
+- **Supabase PostgreSQL** owns atomic order placement (`process_order_v3` / `v2`), duplicate TID enforcement, menu/layout storage, RLS policies, Realtime order status streams, and `integration_events`.
+- **Local Docker Stack (`infra/local-stack/`)** polls `GET /api/integrations/outbox/pending` via n8n to dispatch WAHA WhatsApp notifications & Chatwoot inbox updates cleanly without making customer orders depend on the laptop being powered on.
 
-## 2. Directory Structure
-amir-fast-food/
-├── app/
-│   ├── components/
-│   │   ├── 3d/               # Three.js Canvas & Burger Model Components
-│   │   ├── cart/             # Slide-Out Drawer & Modifier Selectors
-│   │   ├── common/           # Header, Footer, Modals, Buttons
-│   │   ├── kds/              # Kitchen Display Kanban Tickets
-│   │   ├── menu/             # Menu Cards & Filter Bars
-│   │   └── tracking/         # Delivery Road Map & Progress Steppers
-│   ├── routes/
-│   │   ├── index.tsx         # Landing Page
-│   │   ├── menu.tsx          # Catalog & Filtering
-│   │   ├── checkout.tsx      # Multi-Step Checkout Form
-│   │   ├── profile.tsx       # Wallet Ledger & Past Orders
-│   │   ├── orders/
-│   │   │   └── $orderId.tsx  # FoodPanda Delivery Tracker
-│   │   └── admin/
-│   │       ├── kitchen.tsx   # Real-Time KDS Screen
-│   │       └── menu.tsx      # Menu & Inventory Admin Panel
-│   ├── server/               # Server-side Functions (`createServerFn`)
-│   │   ├── auth.ts           # Login/Signup Handlers
-│   │   ├── order.ts          # Atomic Checkout Logic
-│   │   ├── notify.ts         # WhatsApp & Email Senders
-│   │   └── chat.ts           # AmirBot Logic
-│   └── styles/
-│       └── globals.css       # Tailwind Directives
-├── public/                   # Webmanifest, Audio Chimes, Icons
-├── schema.sql                # Complete Supabase PostgreSQL DDL
-└── package.json
+## 2. Repository Structure
+```
+├── backend/                     # Standalone Express TypeScript API (Railway Free)
+│   ├── src/config/env.ts        # Server environment & capability flags
+│   ├── src/middleware/          # CORS, Helmet, CSRF Origin check, Admin Auth, Turnstile
+│   ├── src/routes/              # Public, Admin, and Integration outbox/Chatwoot routes
+│   ├── src/services/            # Orders, Menu, Layout, Cloudinary, Gmail REST, Gemini 3.1, Outbox
+│   ├── Dockerfile               # Lightweight production container (384 MB V8 heap cap)
+│   └── railway.json             # Railway Dockerfile & /health check config
+├── src/                         # React 19 + TanStack Router SPA (Vercel Static)
+│   ├── lib/apiClient.ts         # Cross-origin fetch client + direct Cloudinary uploader
+│   ├── lib/backendApi.ts        # Typed API endpoints targeting VITE_API_BASE_URL
+│   ├── components/              # AmirBotDrawer, PinGate, TurnstileWidget, ChatwootWidget, Admin UI
+│   └── routes/                  # Storefront & Admin pages
+├── docs/sql/                    # PostgreSQL migrations (including 20261203_07_integration_outbox.sql)
+├── infra/local-stack/           # Docker Compose (Chatwoot CE, n8n, WAHA Core, Postgres+pgvector, Redis)
+├── automation/n8n/workflows/    # Secret-free exportable n8n workflow templates
+└── scripts/                     # OAuth2 Gmail helper, Cloudinary media migrator, test & backup scripts
+```

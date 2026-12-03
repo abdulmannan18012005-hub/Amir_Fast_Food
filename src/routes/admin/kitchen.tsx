@@ -2,14 +2,13 @@ import { friendlyMessage } from '../../lib/errors';
 import { createFileRoute } from '@tanstack/react-router';
 import { seo } from '../../lib/seo';
 import React, { useEffect, useState, useRef } from 'react';
-import { updateOrderStatus, getKitchenOrders, approvePaymentFn, rejectPaymentFn } from '../../server/order';
+import { updateOrderStatus, getKitchenOrders, approvePaymentFn, rejectPaymentFn, subscribeAdminPushFn, sendTestAdminPushFn, getVapidPublicKeyFn } from '../../lib/backendApi';
 import { playKitchenDing, initAudio } from '../../lib/sound';
 import { PinGate } from '../../components/admin/PinGate';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { AdminProvider, useAdminContext } from '../../components/admin/AdminContext';
 import { ShopHoursCard } from '../../components/admin/ShopHoursCard';
 import { Clock, CheckCircle, ChefHat, Truck, XCircle, Volume2, VolumeX, BellRing, Printer, AlertTriangle, Copy, ShieldAlert, CheckCircle2 } from 'lucide-react';
-import { subscribeAdminPushFn, sendTestAdminPushFn, getVapidPublicKeyFn } from '../../server/push';
 import { adminCall, clearAdminSession } from '../../lib/adminSession';
 
 

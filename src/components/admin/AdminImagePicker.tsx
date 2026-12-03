@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { Upload, Link2, CheckCircle2, AlertTriangle, Loader2, Image as ImageIcon } from 'lucide-react';
 import { adminCall } from '../../lib/adminSession';
-import { uploadAdminImageFn, validateExternalImageUrlFn } from '../../server/menu';
+import { uploadFileDirectToCloudinary } from '../../lib/apiClient';
+import { signAdminMediaUploadFn, uploadAdminImageFn, validateExternalImageUrlFn } from '../../lib/backendApi';
+import { getPublicRuntimeConfig } from '../../lib/runtimeConfig';
 import { useAdminContext } from './AdminContext';
 
 interface AdminImagePickerProps {
@@ -69,6 +71,31 @@ export function AdminImagePicker({
     setUploadProgress(20);
 
     try {
+      const cfg = await getPublicRuntimeConfig();
+      if (cfg.cloudinaryEnabled) {
+        setUploadProgress(35);
+        const signed = await signAdminMediaUploadFn({
+          folder,
+          resourceType: 'image',
+          mimeType: file.type,
+          fileSizeBytes: file.size,
+          fileName: file.name,
+        });
+        setUploadProgress(65);
+        const uploaded = await uploadFileDirectToCloudinary(file, signed);
+        setUploadProgress(95);
+        if (!uploaded.secureUrl) {
+          throw new Error('Cloudinary upload returned no URL.');
+        }
+        setPreviewBroken(false);
+        onChange(uploaded.secureUrl);
+        setUrlInput(uploaded.secureUrl);
+        setUploadProgress(100);
+        setStatusMsg({ type: 'success', text: `Uploaded "${file.name}" (${Math.round(file.size / 1024)} KB) to Cloudinary successfully.` });
+        setErrorState(false);
+        return;
+      }
+
       const base64Data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));

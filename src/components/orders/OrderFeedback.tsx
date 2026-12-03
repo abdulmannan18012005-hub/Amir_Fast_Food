@@ -5,7 +5,8 @@ import {
   getFeedbackForOrderFn, 
   PREDEFINED_FEEDBACK_CHIPS, 
   type FeedbackData 
-} from '../../server/feedbackApi';
+} from '../../lib/backendApi';
+import { TurnstileWidget } from '../security/TurnstileWidget';
 
 interface Props {
   orderId: string;
@@ -26,6 +27,7 @@ export function OrderFeedback({ orderId, status }: Props) {
   const [selectedChips, setSelectedChips] = useState<string[]>([]);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [isSkipped, setIsSkipped] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -111,6 +113,7 @@ export function OrderFeedback({ orderId, status }: Props) {
 
     try {
       const res = await submitFeedbackFn({
+        turnstileToken,
         data: {
           orderId,
           rating,
@@ -342,6 +345,8 @@ export function OrderFeedback({ orderId, status }: Props) {
             {errorMessage}
           </div>
         )}
+
+        <TurnstileWidget onTokenChange={setTurnstileToken} action="feedback" className="flex justify-center" />
 
         {/* Action Buttons: Not Now + Submit Feedback */}
         <div className="flex items-center gap-3 pt-1">

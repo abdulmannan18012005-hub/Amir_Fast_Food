@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Search, X } from 'lucide-react';
-import { searchMenuItems } from '../../server/menu';
+import { searchMenuItems } from '../../lib/backendApi';
 import { getValidCompareAtPrice } from '../../lib/cart';
 import type { MenuItem } from '../../types';
 

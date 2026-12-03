@@ -1,8 +1,8 @@
+# Dependencies & build artifacts
 node_modules/
-.env
-.env.local
-.env.*.local
+backend/node_modules/
 dist/
+backend/dist/
 .output/
 .nitro/
 .vercel/
@@ -14,6 +14,23 @@ amirbot_py/.venv/
 *.log
 .DS_Store
 
+# Environment & Secret files (never commit!)
+.env
+.env.*
+!.env.example
+infra/local-stack/.env.docker
+infra/local-stack/cloudflared-config.yml
+!infra/local-stack/.env.docker.example
+!infra/local-stack/cloudflared-config.example.yml
+.cloudflared/
+credentials.json
+token.json
+*.pem
+*.key
+
+# Local Docker runtime data
+infra/local-stack/data/
+
 # Lighthouse Reports
 lh-*.json
 temp-*.json
@@ -21,20 +38,16 @@ temp-lh.json
 lighthouse-*.json
 .lighthouseci/
 
-# V10 workspace (temporary)
+# V10 / V11 / V16 temporary artifacts
 .v10/
 V10_PROGRESS.md
 FINAL_REPORT_V10.md
-
-# V11 workspace (temporary)
 .v11/
 V11_PROGRESS.md
 FINAL_REPORT_V11.md
-
-# V16 workspace (temporary)
 .v16/
 
-# Tool folders (GSD, planning)
+# Tool folders
 .agent/
 .planning/
 

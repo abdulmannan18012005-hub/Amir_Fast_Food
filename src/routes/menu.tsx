@@ -2,12 +2,11 @@ import { createFileRoute, useLoaderData, useNavigate } from '@tanstack/react-rou
 import React, { useState, useEffect, useRef } from 'react';
 import { ThreeDMenuCard } from '../components/menu/ThreeDMenuCard';
 const ItemModal = React.lazy(() => import('../components/menu/ItemModal').then(m => ({ default: m.ItemModal })));
-import { getCategories, getMenuItems } from '../server/menu';
+import { getCategories, getMenuItems, getPublishedLayoutFn } from '../lib/backendApi';
 import { playSuccessChime } from '../lib/sound';
 import { seo } from '../lib/seo';
 import { addToCart, buildCartItem } from '../lib/cart';
 import { useShopStatus } from '../hooks/useShopStatus';
-import { getPublishedLayoutFn } from '../server/layoutApi';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_SITE_LAYOUT } from '../lib/layoutContent';
 import { Search, X } from 'lucide-react';

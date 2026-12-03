@@ -10,7 +10,7 @@ import {
   type ShopStatus,
 } from '../lib/shop';
 import { useConfiguredShopHours } from '../lib/layoutContext';
-import { getShopStatusFn } from '../server/shopApi';
+import { getShopStatusFn } from '../lib/backendApi';
 
 function makeDeterministicStatus(hours: ShopOperatingHours): ShopStatus {
   const safe = normalizeShopHours(hours);

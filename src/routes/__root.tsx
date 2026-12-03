@@ -1,5 +1,5 @@
 import { SHOP_PHONE_DISPLAY, SHOP_LAT, SHOP_LNG } from '../lib/shop';
-import { createRootRoute, Outlet, useLocation, Scripts, HeadContent, ScrollRestoration } from '@tanstack/react-router';
+import { createRootRoute, Outlet, useLocation, useRouterState } from '@tanstack/react-router';
 import React, { useState, useEffect } from 'react';
 const AmirBotDrawer = React.lazy(() => import('../components/chat/AmirBotDrawer').then(m => ({ default: m.AmirBotDrawer })));
 const OrderTracker = React.lazy(() => import('../components/orders/OrderTracker').then(m => ({ default: m.OrderTracker })));
@@ -9,9 +9,9 @@ import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { StorefrontLink } from '../components/navigation/StorefrontLink';
 const HeaderSearch = React.lazy(() => import('../components/navigation/HeaderSearch').then(m => ({ default: m.HeaderSearch })));
 import { CustomerInstallPrompt } from '../components/pwa/CustomerInstallPrompt';
+import { ChatwootWidget } from '../components/support/ChatwootWidget';
 import { getCartSubtotal, updateItemQuantity, removeItem, clearCart, areVariantsEqual } from '../lib/cart';
-import { getPublishedLayoutFn } from '../server/layoutApi';
-import { getPublicShopHoursFn } from '../server/shopSettings';
+import { getPublishedLayoutFn, getPublicShopHoursFn } from '../lib/backendApi';
 import { normalizeShopHours } from '../lib/shop';
 import { PublishedLayoutProvider } from '../lib/layoutContext';
 import {
@@ -325,56 +325,70 @@ function RootComponent() {
     return null;
   };
 
-  return (
-    <html lang="en" style={{ scrollBehavior: 'smooth' }}>
-      <head>
-        <HeadContent />
-        <meta charSet="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        {isAdmin
-          ? <link rel="manifest" href="/admin.webmanifest" />
-          : <link rel="manifest" href="/manifest.json" />
-        }
-        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="theme-color" content="#f97415" />
+  const activeHeadMeta = useRouterState({
+    select: state => {
+      const leaf = [...state.matches].reverse().find((m: any) => m?.meta && m.meta.length > 0);
+      return leaf?.meta || [];
+    },
+  });
 
-        <script type="application/ld+json" dangerouslySetInnerHTML={{
+  useEffect(() => {
+    const titleObj = activeHeadMeta.find((m: any) => m?.title);
+    if (titleObj?.title) {
+      document.title = String(titleObj.title);
+    }
+    const descObj = activeHeadMeta.find((m: any) => m?.name === 'description');
+    if (descObj?.content) {
+      let el = document.querySelector('meta[name="description"]');
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute('name', 'description');
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', String(descObj.content));
+    }
+    const manifestEl = document.querySelector('link[rel="manifest"]');
+    if (manifestEl) {
+      manifestEl.setAttribute('href', isAdmin ? '/admin.webmanifest' : '/manifest.json');
+    }
+  }, [activeHeadMeta, isAdmin]);
+
+  return (
+    <PublishedLayoutProvider value={layout} shopHours={shopHours}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
           __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Restaurant",
-            "name": layout.site.websiteName,
-            "image": "https://amir-fast-food.vercel.app/icons/icon-512.png",
-            "address": {
-              "@type": "PostalAddress",
-              "streetAddress": layout.locations.addressText,
-              "addressLocality": "Lahore",
-              "addressCountry": "PK"
+            '@context': 'https://schema.org',
+            '@type': 'Restaurant',
+            name: layout.site.websiteName,
+            image: 'https://amir-fast-food.vercel.app/icons/icon-512.png',
+            address: {
+              '@type': 'PostalAddress',
+              streetAddress: layout.locations.addressText,
+              addressLocality: 'Lahore',
+              addressCountry: 'PK',
             },
-            "geo": {
-              "@type": "GeoCoordinates",
-              "latitude": SHOP_LAT,
-              "longitude": SHOP_LNG
+            geo: {
+              '@type': 'GeoCoordinates',
+              latitude: SHOP_LAT,
+              longitude: SHOP_LNG,
             },
-            "servesCuisine": "Fast Food, Shawarma, Burgers",
-            "hasMenu": "https://amir-fast-food.vercel.app/menu",
-            "telephone": layout.locations.phoneText || SHOP_PHONE_DISPLAY,
-            "openingHoursSpecification": [
+            servesCuisine: 'Fast Food, Shawarma, Burgers',
+            hasMenu: 'https://amir-fast-food.vercel.app/menu',
+            telephone: layout.locations.phoneText || SHOP_PHONE_DISPLAY,
+            openingHoursSpecification: [
               {
-                "@type": "OpeningHoursSpecification",
-                "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-                "opens": shopHours.openTime,
-                "closes": shopHours.closeTime
-              }
-            ]
-          })
-        }} />
-      </head>
-      <body className="min-h-[100dvh] flex flex-col font-sans">
-        <PublishedLayoutProvider value={layout} shopHours={shopHours}>
-          <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:bg-primary focus:text-primary-foreground focus:px-4 focus:py-2 focus:rounded-lg focus:font-bold">Skip to main content</a>
+                '@type': 'OpeningHoursSpecification',
+                dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+                opens: shopHours.openTime,
+                closes: shopHours.closeTime,
+              },
+            ],
+          }),
+        }}
+      />
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:bg-primary focus:text-primary-foreground focus:px-4 focus:py-2 focus:rounded-lg focus:font-bold">Skip to main content</a>
 
           {/* Public shell: hidden on admin routes */}
           {!isAdmin && (
@@ -519,10 +533,8 @@ function RootComponent() {
             </AmirBotErrorBoundary>
           )}
 
-          <ScrollRestoration />
-          <Scripts />
+          {/* Live support widget (Chatwoot) positioned on bottom-left when configured */}
+          {!isAdmin && <ChatwootWidget hidden={isAdmin} />}
         </PublishedLayoutProvider>
-      </body>
-    </html>
   );
 }

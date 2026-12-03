@@ -1,4 +1,4 @@
-import { logoutAdminFn } from '../server/adminAuthApi';
+import { logoutAdminFn } from './backendApi';
 
 export function getAdminToken(): string | null {
   // Admin sessions now live exclusively in HttpOnly server cookies; never expose tokens in JS storage.

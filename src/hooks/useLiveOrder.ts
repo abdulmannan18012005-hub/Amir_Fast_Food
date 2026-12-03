@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { getPublicOrders } from '../server/order';
+import { getPublicOrders } from '../lib/backendApi';
 import { OrderStatus } from '../lib/orderStatus';
 import { getLocal, setLocal } from '../lib/storage';
 import { getTrackingToken, getCancellationToken } from '../lib/activeOrders';

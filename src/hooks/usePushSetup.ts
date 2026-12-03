@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { subscribeToPushFn, getVapidPublicKeyFn } from '../server/push';
+import { subscribeToPushFn, getVapidPublicKeyFn } from '../lib/backendApi';
 
 // Helper to convert VAPID key
 function urlBase64ToUint8Array(base64String: string) {

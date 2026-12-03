@@ -1,19 +1,22 @@
 import { defineConfig } from 'vite';
-import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import viteReact from '@vitejs/plugin-react';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
   plugins: [
-    tsconfigPaths(),
-    tanstackStart({
-      server: {
-        preset: 'vercel'
-      }
+    tanstackRouter({
+      target: 'react',
+      routesDirectory: './src/routes',
+      generatedRouteTree: './src/routeTree.gen.ts',
+      autoCodeSplitting: true,
     }),
     viteReact(),
   ],
+  resolve: {
+    tsconfigPaths: true,
+  },
   build: {
+    outDir: 'dist',
     sourcemap: process.env.VITE_SOURCEMAP === 'true',
   },
 });
