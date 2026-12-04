@@ -1,52 +1,194 @@
 {
-  "name": "Amir Fast Food - WAHA WhatsApp Incoming Support Bot",
+  "name": "03 - WAHA GOWS WhatsApp Customer Bot",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "waha-incoming",
-        "responseMode": "onReceived",
         "options": {}
       },
-      "id": "waha-webhook",
+      "id": "waha-incoming-webhook",
       "name": "WAHA Incoming Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [240, 300]
+      "position": [
+        180,
+        300
+      ],
+      "webhookId": "amir-waha-incoming"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body || $input.first().json || {};\nif (raw.event && raw.event !== 'message') {\n  return [];\n}\n\nconst payload = raw.payload || {};\nconst info = payload._data?.Info || {};\nconst msg = payload._data?.Message || {};\n\nconst isFromMe = payload.fromMe === true || info.IsFromMe === true;\nif (isFromMe) {\n  return [];\n}\n\nconst rawFrom = String(payload.from || info.Chat || '').trim();\nif (\n  !rawFrom ||\n  rawFrom === 'status@broadcast' ||\n  rawFrom.endsWith('@g.us') ||\n  rawFrom.endsWith('@broadcast') ||\n  rawFrom.endsWith('@newsletter')\n) {\n  return [];\n}\n\nconst bodyText = String(\n  payload.body ||\n  msg.conversation ||\n  msg.extendedTextMessage?.text ||\n  msg.imageMessage?.caption ||\n  msg.videoMessage?.caption ||\n  ''\n).trim();\n\nif (!bodyText) {\n  return [];\n}\n\nlet chatId = rawFrom;\nlet digitsSource = rawFrom;\nif (rawFrom.endsWith('@lid')) {\n  const senderAlt = String(info.SenderAlt || '').trim();\n  if (senderAlt && (senderAlt.endsWith('@s.whatsapp.net') || senderAlt.endsWith('@c.us'))) {\n    digitsSource = senderAlt;\n    chatId = senderAlt.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n  }\n} else if (rawFrom.endsWith('@s.whatsapp.net')) {\n  chatId = rawFrom.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n}\n\nlet digits = digitsSource.split('@')[0].replace(/\\D/g, '');\nif (rawFrom.endsWith('@lid') && chatId.endsWith('@lid')) {\n  digits = '';\n}\nconst customerPhone = digits.startsWith('92') && digits.length === 12\n  ? '0' + digits.slice(2)\n  : digits;\n\nconst customerName = String(\n  info.PushName ||\n  payload._data?.pushName ||\n  payload._data?.notifyName ||\n  'WhatsApp Customer'\n).trim();\n\nconst orderMatch = bodyText.match(/(?:#|order\\s*#?|track\\s*#?)([a-f0-9-]{6,36}|[A-Z0-9]{6,12})/i);\nconst orderCode = orderMatch ? orderMatch[1] : '';\nconst isOrderLookup = Boolean(orderCode && customerPhone);\n\nreturn [{\n  json: {\n    session: String(raw.session || 'default'),\n    chatId,\n    customerName,\n    customerPhone,\n    message: bodyText,\n    orderCode,\n    isOrderLookup,\n  },\n}];"
+      },
+      "id": "normalize-waha-gows",
+      "name": "Normalize WAHA GOWS Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "boolean": [{ "value1": "={{ $json.body.payload?.fromMe }}", "value2": false }],
-          "string": [{ "value1": "={{ $json.body.payload?.body }}", "operation": "isNotEmpty" }]
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-order-lookup",
+              "leftValue": "={{ Boolean($json.isOrderLookup) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
         }
       },
-      "id": "filter-whatsapp-text",
-      "name": "Filter Non-Self Text",
+      "id": "if-order-lookup",
+      "name": "If Order Code Lookup?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [460, 300]
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.RAILWAY_BACKEND_URL }}/api/integrations/chatwoot-reply",
+        "url": "={{ $env.RAILWAY_BACKEND_URL + '/api/integrations/order-lookup' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "X-Outbox-Secret", "value": "={{ $env.OUTBOX_SECRET }}" },
-            { "name": "Content-Type", "value": "application/json" }
+            {
+              "name": "X-Outbox-Secret",
+              "value": "={{ $env.OUTBOX_SECRET }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ message: $json.body.payload.body, customerName: $json.body.payload._data?.notifyName || 'WhatsApp Customer' }) }}"
+        "jsonBody": "={{ JSON.stringify({ orderCode: $json.orderCode, customerPhone: $json.customerPhone }) }}",
+        "options": {
+          "timeout": 10000
+        }
       },
-      "id": "get-ai-answer",
-      "name": "Ask Railway Express Gemini",
+      "id": "lookup-order-status",
+      "name": "Lookup Order Status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [700, 300]
+      "position": [
+        900,
+        160
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst res = $input.item.json || {};\nif (res.success && res.order) {\n  const o = res.order;\n  const lines = [\n    `Order #${o.shortCode} Status: *${o.status}*`,\n    `Total: PKR ${o.totalPayable} (${o.paymentMethod || 'cod'})`,\n    o.paymentReviewStatus ? `Payment Review: ${o.paymentReviewStatus}` : null,\n    o.riderName ? `Rider: ${o.riderName}` : null,\n  ].filter(Boolean);\n  return {\n    json: {\n      session: ctx.session,\n      chatId: ctx.chatId,\n      replyText: lines.join('\\n'),\n      foundOrder: true,\n    },\n  };\n}\nreturn {\n  json: {\n    ...ctx,\n    foundOrder: false,\n  },\n};"
+      },
+      "id": "format-order-lookup-reply",
+      "name": "Format Order Lookup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-found-order",
+              "leftValue": "={{ Boolean($json.foundOrder) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-order-found",
+      "name": "If Order Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RAILWAY_BACKEND_URL + '/api/integrations/chatwoot-reply' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Outbox-Secret",
+              "value": "={{ $env.OUTBOX_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $('Normalize WAHA GOWS Message').item.json.message, customerName: $('Normalize WAHA GOWS Message').item.json.customerName }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "call-gemini-waha-reply",
+      "name": "Call Gemini 3.1 Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst res = $input.item.json || {};\nconst replyText = String(res.reply || 'Assalam-o-Alaikum! Please place or track your order at Amir Fast Food.').trim();\nreturn {\n  json: {\n    session: ctx.session,\n    chatId: ctx.chatId,\n    replyText,\n  },\n};"
+      },
+      "id": "prepare-waha-reply",
+      "name": "Prepare WAHA Text Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        400
+      ]
     },
     {
       "parameters": {
@@ -55,25 +197,180 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "X-Api-Key", "value": "={{ $env.WAHA_API_KEY }}" },
-            { "name": "Content-Type", "value": "application/json" }
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ session: $json.session || 'default', chatId: $('WAHA Incoming Webhook').item.json.body.payload.from, text: $json.reply }) }}"
+        "jsonBody": "={{ JSON.stringify({ session: $json.session || 'default', chatId: $json.chatId, text: $json.replyText }) }}",
+        "options": {
+          "timeout": 12000
+        }
       },
-      "id": "send-whatsapp-reply",
+      "id": "send-waha-reply",
       "name": "Send WhatsApp Reply",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [940, 300]
+      "position": [
+        1620,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const err = $input.item.json || {};\nconsole.error('[WAHABot] Request failed:', JSON.stringify(err));\nreturn { json: { logged: true } };"
+      },
+      "id": "log-waha-bot-error",
+      "name": "Log WAHA Bot Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        520
+      ]
     }
   ],
   "connections": {
-    "WAHA Incoming Webhook": { "main": [[{ "node": "Filter Non-Self Text", "type": "main", "index": 0 }]] },
-    "Filter Non-Self Text": { "main": [[{ "node": "Ask Railway Express Gemini", "type": "main", "index": 0 }]] },
-    "Ask Railway Express Gemini": { "main": [[{ "node": "Send WhatsApp Reply", "type": "main", "index": 0 }]] }
+    "WAHA Incoming Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize WAHA GOWS Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize WAHA GOWS Message": {
+      "main": [
+        [
+          {
+            "node": "If Order Code Lookup?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Order Code Lookup?": {
+      "main": [
+        [
+          {
+            "node": "Lookup Order Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Gemini 3.1 Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Order Status": {
+      "main": [
+        [
+          {
+            "node": "Format Order Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Gemini 3.1 Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Order Lookup": {
+      "main": [
+        [
+          {
+            "node": "If Order Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Order Found?": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Gemini 3.1 Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini 3.1 Reply": {
+      "main": [
+        [
+          {
+            "node": "Prepare WAHA Text Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log WAHA Bot Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WAHA Text Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Reply": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log WAHA Bot Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" }
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
 }

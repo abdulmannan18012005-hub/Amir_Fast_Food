@@ -73,19 +73,19 @@ Railway blocks outbound SMTP ports (465/587), so emails use HTTPS `https://gmail
 
 ---
 
-## 6. Local Docker Ops Stack (Chatwoot CE, n8n, WAHA Core)
+## 6. Local Docker Ops Stack (Chatwoot CE, n8n, WAHA Core GOWS)
 
-Install **Docker Desktop for Windows** and **cloudflared** (`winget install Cloudflare.cloudflared`), then:
+Install **Docker Desktop for Windows** (WSL 2 backend) and **cloudflared** (`winget install Cloudflare.cloudflared`), then run from `infra/local-stack`:
 
 ```powershell
-Copy-Item infra\local-stack\.env.docker.example infra\local-stack\.env.docker
-# Edit infra\local-stack\.env.docker with strong local passwords + RAILWAY_BACKEND_URL + OUTBOX_SECRET
-.\infra\local-stack\scripts\start-stack.ps1
+Copy-Item .env.docker.example .env.docker
+# Edit .env.docker with strong local passwords + RAILWAY_BACKEND_URL + OUTBOX_SECRET + CHATWOOT_API_ACCESS_TOKEN
+.\scripts\start-stack.ps1
 ```
 
-- **Chatwoot CE:** `http://127.0.0.1:3005` (create inbox -> copy `CHATWOOT_WEBSITE_TOKEN` -> add Chatwoot Agent Bot webhook `http://n8n:5678/webhook/chatwoot-webhook`).
-- **n8n CE:** `http://127.0.0.1:5678` (import workflows from `automation/n8n/workflows/`).
-- **WAHA Core:** `http://127.0.0.1:3008` (scan WhatsApp Web QR code once -> persistent Docker volume `amir_waha_sessions`).
+- **Chatwoot CE:** `http://127.0.0.1:3005` — create an Inbox (set `CHATWOOT_INBOX_ID` and `CHATWOOT_ACCOUNT_ID` in `.env.docker`), copy your Profile Access Token into `CHATWOOT_API_ACCESS_TOKEN`, copy `CHATWOOT_WEBSITE_TOKEN` if using the web widget, and add an Agent Bot webhook pointing to `http://n8n:5678/webhook/chatwoot-webhook`.
+- **n8n CE:** `http://127.0.0.1:5678` — import workflows from `automation/n8n/workflows/`, activate them, and verify `$env` variables in `.env.docker` (`RAILWAY_BACKEND_URL`, `OUTBOX_SECRET`, `WAHA_API_KEY`, `CHATWOOT_API_ACCESS_TOKEN`, `CHATWOOT_INBOX_ID`).
+- **WAHA Core (`GOWS`):** `http://127.0.0.1:3008` — runs `devlikeapro/waha:gows-2026.11.1` with `WHATSAPP_DEFAULT_ENGINE=GOWS` (Go `whatsmeow`, Linux AMD64, persistent `amir_waha_sessions` volume, and auto-configured incoming webhook `http://n8n:5678/webhook/waha-incoming`). Open the WAHA Dashboard (`http://127.0.0.1:3008/dashboard`) or request `GET http://127.0.0.1:3008/api/default/auth/qr` with `X-Api-Key` to scan the QR code once and link WhatsApp.
 - **Cloudflare Quick Tunnel (for widget access from HTTPS Vercel):**
   ```powershell
   .\infra\local-stack\scripts\quick-tunnel.ps1

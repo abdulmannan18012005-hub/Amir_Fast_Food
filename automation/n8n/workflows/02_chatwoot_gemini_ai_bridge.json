@@ -1,81 +1,197 @@
 {
-  "name": "Amir Fast Food - Chatwoot Gemini 3.1 Flash-Lite Auto-Reply Bridge",
+  "name": "02 - Chatwoot Gemini 3.1 AI Support Bridge",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "chatwoot-webhook",
-        "responseMode": "onReceived",
         "options": {}
       },
       "id": "chatwoot-webhook",
       "name": "Chatwoot Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [240, 300]
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "amir-chatwoot-webhook"
     },
     {
       "parameters": {
-        "conditions": {
-          "string": [
-            { "value1": "={{ $json.body.event }}", "value2": "message_created" },
-            { "value1": "={{ $json.body.message_type }}", "value2": "incoming" }
+        "jsCode": "const payload = $input.first().json.body || $input.first().json || {};\nconst isIncoming = payload.message_type === 'incoming' || payload.message_type === 0;\nconst senderType = payload.sender?.type;\nconst isHumanCustomer = senderType !== 'agent_bot' && senderType !== 'user';\nconst isPrivate = payload.private === true;\nconst content = String(payload.content || '').trim();\nconst isOutboxEscalation = content.startsWith('[Outbox:');\n\nif (\n  payload.event !== 'message_created' ||\n  !isIncoming ||\n  !isHumanCustomer ||\n  isPrivate ||\n  isOutboxEscalation ||\n  !content\n) {\n  return [];\n}\n\nconst accountId = payload.account?.id || $env.CHATWOOT_ACCOUNT_ID || 1;\nconst conversationId = payload.conversation?.id;\nif (!conversationId) {\n  return [];\n}\n\nreturn [{\n  json: {\n    message: content,\n    customerName: payload.sender?.name || 'Customer',\n    accountId,\n    conversationId,\n  },\n}];"
+      },
+      "id": "filter-chatwoot-incoming",
+      "name": "Filter Incoming Customer Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RAILWAY_BACKEND_URL + '/api/integrations/chatwoot-reply' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Outbox-Secret",
+              "value": "={{ $env.OUTBOX_SECRET }}"
+            }
           ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.message, customerName: $json.customerName }) }}",
+        "options": {
+          "timeout": 15000
         }
       },
-      "id": "filter-incoming",
-      "name": "Only Customer Messages",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [460, 300]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.RAILWAY_BACKEND_URL }}/api/integrations/chatwoot-reply",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "X-Outbox-Secret", "value": "={{ $env.OUTBOX_SECRET }}" },
-            { "name": "Content-Type", "value": "application/json" }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ message: $json.body.content, customerName: $json.body.sender?.name || 'Customer' }) }}"
-      },
-      "id": "ask-gemini-backend",
-      "name": "Generate Gemini Reply",
+      "id": "call-gemini-backend",
+      "name": "Call Gemini 3.1 Backend",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [680, 300]
+      "position": [
+        680,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctxItems = $('Filter Incoming Customer Message').all();\nconst items = $input.all();\nconst out = [];\nfor (let i = 0; i < items.length; i++) {\n  const ctx = ctxItems[i]?.json || {};\n  const res = items[i]?.json || {};\n  const reply = String(res.reply || '').trim();\n  if (!reply || !ctx.conversationId) continue;\n  out.push({\n    json: {\n      accountId: ctx.accountId,\n      conversationId: ctx.conversationId,\n      reply,\n      shouldEscalate: Boolean(res.shouldEscalate),\n    },\n  });\n}\nreturn out;"
+      },
+      "id": "prepare-chatwoot-reply",
+      "name": "Prepare Chatwoot Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        240
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "=http://chatwoot-web:3000/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID || 1 }}/conversations/{{ $('Chatwoot Webhook').item.json.body.conversation.id }}/messages",
+        "url": "={{ 'http://chatwoot-web:3000/api/v1/accounts/' + $json.accountId + '/conversations/' + $json.conversationId + '/messages' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "api_access_token", "value": "={{ $env.CHATWOOT_API_ACCESS_TOKEN }}" },
-            { "name": "Content-Type", "value": "application/json" }
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_API_ACCESS_TOKEN }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content: $json.reply, message_type: 'outgoing', private: false }) }}"
+        "jsonBody": "={{ JSON.stringify({ content: $json.reply, message_type: 'outgoing', private: false }) }}",
+        "options": {
+          "timeout": 10000
+        }
       },
       "id": "post-chatwoot-reply",
       "name": "Post Reply to Chatwoot",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [920, 300]
+      "position": [
+        1160,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const err = $input.item.json || {};\nconsole.error('[ChatwootBridge] Request failed:', JSON.stringify(err));\nreturn { json: { logged: true } };"
+      },
+      "id": "log-chatwoot-bridge-error",
+      "name": "Log Chatwoot Bridge Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        460
+      ]
     }
   ],
   "connections": {
-    "Chatwoot Webhook": { "main": [[{ "node": "Only Customer Messages", "type": "main", "index": 0 }]] },
-    "Only Customer Messages": { "main": [[{ "node": "Generate Gemini Reply", "type": "main", "index": 0 }]] },
-    "Generate Gemini Reply": { "main": [[{ "node": "Post Reply to Chatwoot", "type": "main", "index": 0 }]] }
+    "Chatwoot Webhook": {
+      "main": [
+        [
+          {
+            "node": "Filter Incoming Customer Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Incoming Customer Message": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini 3.1 Backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini 3.1 Backend": {
+      "main": [
+        [
+          {
+            "node": "Prepare Chatwoot Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Chatwoot Bridge Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Chatwoot Reply": {
+      "main": [
+        [
+          {
+            "node": "Post Reply to Chatwoot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Reply to Chatwoot": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log Chatwoot Bridge Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" }
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
 }

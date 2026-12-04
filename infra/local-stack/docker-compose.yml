@@ -149,6 +149,7 @@ services:
       OUTBOX_SECRET: ${OUTBOX_SECRET}
       CHATWOOT_API_ACCESS_TOKEN: ${CHATWOOT_API_ACCESS_TOKEN}
       CHATWOOT_ACCOUNT_ID: ${CHATWOOT_ACCOUNT_ID:-1}
+      CHATWOOT_INBOX_ID: ${CHATWOOT_INBOX_ID:-1}
       WAHA_API_KEY: ${WAHA_API_KEY}
       OWNER_WHATSAPP_JID: ${OWNER_WHATSAPP_JID}
     volumes:
@@ -162,23 +163,26 @@ services:
     mem_limit: 512m
 
   waha:
-    image: devlikeapro/waha:latest-2025.2.3
+    image: devlikeapro/waha:gows-2026.11.1
     container_name: amir-waha-core
     restart: unless-stopped
     ports:
       - "127.0.0.1:3008:3000"
     environment:
       WAHA_API_KEY: ${WAHA_API_KEY}
-      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_PRINT_QR: "false"
       WAHA_DASHBOARD_ENABLED: "true"
       WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-amir_admin}
       WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
       WHATSAPP_RESTART_ALL_SESSIONS: "true"
+      WHATSAPP_HOOK_URL: ${WAHA_HOOK_URL:-http://n8n:5678/webhook/waha-incoming}
+      WHATSAPP_HOOK_EVENTS: ${WAHA_HOOK_EVENTS:-message,session.status}
     volumes:
       - amir_waha_sessions:/app/.sessions
     networks:
       - amir_internal
-    mem_limit: 650m
+    mem_limit: 512m
 
   cloudflared:
     image: cloudflare/cloudflared:2024.11.1

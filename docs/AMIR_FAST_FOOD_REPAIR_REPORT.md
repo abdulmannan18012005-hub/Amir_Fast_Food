@@ -3,7 +3,8 @@
 **Date:** November 16, 2026  
 **Environment:** Local Workspace (`D:\5th Semester\Web Technologies\AMR Fast Food`)  
 **Target Live Site:** `https://amir-fast-food.vercel.app`  
-**Stack:** TanStack Start, React 19, Tailwind CSS 3, Supabase, Groq / OpenAI SDK  
+**Stack (Historical at Report Time):** Pre-migration TanStack Start monolith, React 19, Tailwind CSS 3, Supabase, Groq / OpenAI SDK  
+> **Note (Superseded Architecture):** This historical repair log predates the free-tier migration. The active production stack uses React 19 + TanStack Router SPA on Vercel, an independent Node.js + Express backend on Railway Free, Google Gemini 3.1 Flash-Lite (`gemini-3.1-flash-lite`), Cloudinary Free, and local Docker Chatwoot CE / n8n / WAHA Core (`GOWS`). See [INFRASTRUCTURE_SETUP.md](INFRASTRUCTURE_SETUP.md) and [ENV.md](ENV.md) for current configuration.
 
 ---
 
@@ -81,7 +82,7 @@ This engineering operation resolved all remaining production, operational, and c
 ---
 
 ### Priority 4: Admin PIN Authentication & Session Hardening
-* **Requirement:** Admin PIN authentication must work reliably with `ADMIN_PIN=7864`, eliminate hardcoded fallback secrets, support timing-safe comparison resilient to quotes/whitespace, and validate stored sessions on mount across `/admin/kitchen`, `/admin/menu`, and `/admin/history`.
+* **Requirement:** Admin PIN authentication must work reliably with your configured `ADMIN_PIN` (`[REDACTED]`), eliminate hardcoded fallback secrets, support timing-safe comparison resilient to quotes/whitespace, and validate stored sessions on mount across `/admin/kitchen`, `/admin/menu`, and `/admin/history`.
 * **Root Cause:** `src/server/auth.ts` contained a fallback string for HMAC signing, and `PinGate.tsx` relied only on client-side token presence without server-side signature validation on initial mount.
 * **Exact Fix Applied:**
   1. In `src/server/auth.ts`:
@@ -152,7 +153,7 @@ This engineering operation resolved all remaining production, operational, and c
 | Vite Production Build | Client & SSR Server | **PASS** | `npm run build` exited code 0 in 3.95s. |
 | Cart Variant Equality | `src/lib/cart.ts` | **PASS** | Different order, null vs empty, trimmed names, coerced prices all verified. |
 | Cart Line Independence | `src/lib/cart.ts` | **PASS** | Distinct variant lines of same base item mutate and remove independently. |
-| Admin PIN Verification | `src/server/auth.ts` | **PASS** | `ADMIN_PIN=7864` succeeds; incorrect PIN throws `auth` error; token verification passes. |
+| Admin PIN Verification | `src/server/auth.ts` | **PASS** | Configured `ADMIN_PIN` (`[REDACTED]`) succeeds; incorrect PIN throws `auth` error; token verification passes. |
 | Opening Hours Boundaries | `src/lib/shop.ts` | **PASS** | 5:59 PM (closed), 6:00 PM (open), 11:59 PM (open), 12:00 AM (open), 1:59 AM (open), 2:00 AM (closed), 12:00 PM (closed) all verified. |
 | Homepage Section Removal | `src/routes/index.tsx` | **PASS** | "How it works" section completely removed; layout verified intact. |
 | AmirBot Drink Disambiguation | `src/server/chat.ts` | **PASS** | Generic drink requests return complete live drink list with prices and 0 action items. |
@@ -165,9 +166,9 @@ This engineering operation resolved all remaining production, operational, and c
 ## 5. Owner Instructions for Live Deployment
 
 To deploy these changes to the live production site:
-1. Ensure the following environment variables are set in your Vercel Project Settings:
-   - `ADMIN_PIN`: `7864`
+1. Ensure server-side environment variables are configured **only** on the Railway Free Express backend (never on Vercel frontend):
+   - `ADMIN_PIN`: `[REDACTED]` (set your private numeric Admin PIN in Railway)
    - `SUPABASE_SERVICE_ROLE_KEY`: Your Supabase service role secret key
-   - `GROQ_API_KEY`: Your Groq API key for AmirBot
-2. Commit and push the verified changes to branch `main`.
-3. Vercel will trigger a production deployment using `npm run build`.
+   - `GEMINI_API_KEY` & `GEMINI_MODEL=gemini-3.1-flash-lite`: Your Google Gemini API key for AmirBot (replaces legacy Groq)
+   - Refer to `docs/ENV.md` for the complete split between Vercel `VITE_*` variables and Railway backend secrets.
+2. Commit and push verified changes to branch `main` (Vercel deploys the frontend SPA; Railway deploys `backend/`).
