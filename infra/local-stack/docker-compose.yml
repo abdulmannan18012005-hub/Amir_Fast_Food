@@ -145,6 +145,7 @@ services:
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
       # Allow n8n workflow nodes to read bridge configuration env vars safely
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       RAILWAY_BACKEND_URL: ${RAILWAY_BACKEND_URL}
       OUTBOX_SECRET: ${OUTBOX_SECRET}
       CHATWOOT_API_ACCESS_TOKEN: ${CHATWOOT_API_ACCESS_TOKEN}

@@ -1,5 +1,9 @@
 {
-  "name": "02 - Chatwoot Gemini 3.1 AI Support Bridge",
+  "createdAt": "2026-12-05T11:09:19.251Z",
+  "updatedAt": "2026-12-05T17:29:13.004Z",
+  "id": "SewSmeH1niS59imb",
+  "name": "02_chatwoot_gemini_ai_bridge",
+  "active": false,
   "nodes": [
     {
       "parameters": {
@@ -7,27 +11,27 @@
         "path": "chatwoot-webhook",
         "options": {}
       },
-      "id": "chatwoot-webhook",
+      "id": "6012d15a-9798-48ca-95e2-ac3adc426234",
       "name": "Chatwoot Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        200,
-        300
+        -720,
+        60
       ],
       "webhookId": "amir-chatwoot-webhook"
     },
     {
       "parameters": {
-        "jsCode": "const payload = $input.first().json.body || $input.first().json || {};\nconst isIncoming = payload.message_type === 'incoming' || payload.message_type === 0;\nconst senderType = payload.sender?.type;\nconst isHumanCustomer = senderType !== 'agent_bot' && senderType !== 'user';\nconst isPrivate = payload.private === true;\nconst content = String(payload.content || '').trim();\nconst isOutboxEscalation = content.startsWith('[Outbox:');\n\nif (\n  payload.event !== 'message_created' ||\n  !isIncoming ||\n  !isHumanCustomer ||\n  isPrivate ||\n  isOutboxEscalation ||\n  !content\n) {\n  return [];\n}\n\nconst accountId = payload.account?.id || $env.CHATWOOT_ACCOUNT_ID || 1;\nconst conversationId = payload.conversation?.id;\nif (!conversationId) {\n  return [];\n}\n\nreturn [{\n  json: {\n    message: content,\n    customerName: payload.sender?.name || 'Customer',\n    accountId,\n    conversationId,\n  },\n}];"
+        "jsCode": "const payload = $input.first().json.body || $input.first().json || {};\nconst isIncoming = payload.message_type === 'incoming' || payload.message_type === 0;\nconst senderType = payload.sender?.type;\nconst isHumanCustomer = senderType !== 'agent_bot' && senderType !== 'user';\nconst isPrivate = payload.private === true;\nconst content = String(payload.content || '').trim();\nconst isOutboxEscalation = content.startsWith('[Outbox:');\n\nif (\n  payload.event !== 'message_created' ||\n  !isIncoming ||\n  !isHumanCustomer ||\n  isPrivate ||\n  isOutboxEscalation ||\n  !content\n) {\n  return [];\n}\n\nconst accountId = payload.account?.id || $env.CHATWOOT_ACCOUNT_ID || 1;\nconst conversationId = payload.conversation?.id;\nif (!conversationId) {\n  return [];\n}\n\n// Deduplicate duplicate Chatwoot webhook deliveries by message id\nconst messageId = payload.id ? String(payload.id) : '';\nif (messageId) {\n  const staticData = $getWorkflowStaticData('global');\n  if (!staticData.seenMessageIds || typeof staticData.seenMessageIds !== 'object') {\n    staticData.seenMessageIds = {};\n  }\n  const now = Date.now();\n  const ttlMs = 10 * 60 * 1000;\n  for (const [k, ts] of Object.entries(staticData.seenMessageIds)) {\n    if (now - Number(ts) > ttlMs) delete staticData.seenMessageIds[k];\n  }\n  if (staticData.seenMessageIds[messageId]) {\n    return [];\n  }\n  staticData.seenMessageIds[messageId] = now;\n  const keys = Object.keys(staticData.seenMessageIds);\n  if (keys.length > 200) {\n    delete staticData.seenMessageIds[keys[0]];\n  }\n}\n\nreturn [{\n  json: {\n    messageId,\n    message: content,\n    customerName: payload.sender?.name || 'Customer',\n    accountId,\n    conversationId,\n  },\n}];"
       },
-      "id": "filter-chatwoot-incoming",
+      "id": "b4c91d23-8558-4951-b3af-73088a23c174",
       "name": "Filter Incoming Customer Message",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
-        300
+        -480,
+        60
       ]
     },
     {
@@ -47,16 +51,16 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ message: $json.message, customerName: $json.customerName }) }}",
         "options": {
-          "timeout": 15000
+          "timeout": 30000
         }
       },
-      "id": "call-gemini-backend",
+      "id": "71952d56-16fe-4edc-b87b-a1f7c4a0d9ba",
       "name": "Call Gemini 3.1 Backend",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        680,
-        300
+        -240,
+        60
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -67,13 +71,13 @@
       "parameters": {
         "jsCode": "const ctxItems = $('Filter Incoming Customer Message').all();\nconst items = $input.all();\nconst out = [];\nfor (let i = 0; i < items.length; i++) {\n  const ctx = ctxItems[i]?.json || {};\n  const res = items[i]?.json || {};\n  const reply = String(res.reply || '').trim();\n  if (!reply || !ctx.conversationId) continue;\n  out.push({\n    json: {\n      accountId: ctx.accountId,\n      conversationId: ctx.conversationId,\n      reply,\n      shouldEscalate: Boolean(res.shouldEscalate),\n    },\n  });\n}\nreturn out;"
       },
-      "id": "prepare-chatwoot-reply",
+      "id": "6ccbd24a-a7ad-4744-9971-93fecd21d84c",
       "name": "Prepare Chatwoot Reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
-        240
+        0,
+        0
       ]
     },
     {
@@ -96,13 +100,13 @@
           "timeout": 10000
         }
       },
-      "id": "post-chatwoot-reply",
+      "id": "bc618c18-e6b2-4da4-8a4b-e6da311edcbe",
       "name": "Post Reply to Chatwoot",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1160,
-        240
+        240,
+        0
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -114,13 +118,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const err = $input.item.json || {};\nconsole.error('[ChatwootBridge] Request failed:', JSON.stringify(err));\nreturn { json: { logged: true } };"
       },
-      "id": "log-chatwoot-bridge-error",
+      "id": "761b1be1-34e9-46e1-8d8e-d1c35a187b7e",
       "name": "Log Chatwoot Bridge Error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
-        460
+        0,
+        220
       ]
     }
   ],
@@ -189,9 +193,13 @@
       ]
     }
   },
-  "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "1"
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "versionId": "72696e0b-7d19-447f-a46e-9294cab75992",
+  "triggerCount": 0,
+  "tags": []
 }

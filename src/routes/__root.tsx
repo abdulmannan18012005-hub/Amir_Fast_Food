@@ -8,8 +8,8 @@ import { MobileBottomNav } from '../components/navigation/MobileBottomNav';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { StorefrontLink } from '../components/navigation/StorefrontLink';
 const HeaderSearch = React.lazy(() => import('../components/navigation/HeaderSearch').then(m => ({ default: m.HeaderSearch })));
+const CustomerSupportDrawer = React.lazy(() => import('../components/support/CustomerSupportDrawer').then(m => ({ default: m.CustomerSupportDrawer })));
 import { CustomerInstallPrompt } from '../components/pwa/CustomerInstallPrompt';
-import { ChatwootWidget } from '../components/support/ChatwootWidget';
 import { getCartSubtotal, updateItemQuantity, removeItem, clearCart, areVariantsEqual } from '../lib/cart';
 import { getPublishedLayoutFn, getPublicShopHoursFn } from '../lib/backendApi';
 import { normalizeShopHours } from '../lib/shop';
@@ -157,6 +157,7 @@ function RootComponent() {
   const [cartTotal, setCartTotal] = useState(0);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [cartItems, setCartItems] = useState<any[]>([]);
 
   useEffect(() => {
@@ -178,8 +179,17 @@ function RootComponent() {
     const handleOpenCart = () => setIsCartOpen(true);
     window.addEventListener('openCart', handleOpenCart);
 
-    const handleOpenBot = () => setChatOpen(true);
+    const handleOpenBot = () => {
+      setSupportOpen(false);
+      setChatOpen(true);
+    };
     window.addEventListener('openAmirBot', handleOpenBot);
+
+    const handleOpenSupport = () => {
+      setChatOpen(false);
+      setSupportOpen(true);
+    };
+    window.addEventListener('openCustomerSupport', handleOpenSupport);
 
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -197,6 +207,7 @@ function RootComponent() {
       window.removeEventListener('cartUpdated', handleStorage);
       window.removeEventListener('openCart', handleOpenCart);
       window.removeEventListener('openAmirBot', handleOpenBot);
+      window.removeEventListener('openCustomerSupport', handleOpenSupport);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
     };
   }, []);
@@ -431,7 +442,10 @@ function RootComponent() {
                   {header.botButtonVisible && (
                     <button
                       type="button"
-                      onClick={() => setChatOpen(prev => !prev)}
+                      onClick={() => {
+                        setSupportOpen(false);
+                        setChatOpen(prev => !prev);
+                      }}
                       className="relative inline-flex items-center justify-center h-9 w-9 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-colors border border-transparent hover:border-border"
                       aria-label={header.botButtonLabel || 'Toggle AmirBot'}
                     >
@@ -439,6 +453,21 @@ function RootComponent() {
                       <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full animate-pulse border border-background"></span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    data-testid="header-customer-support-btn"
+                    onClick={() => {
+                      setChatOpen(false);
+                      setSupportOpen(true);
+                    }}
+                    aria-label="Open Customer Support"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl border border-border bg-secondary/60 hover:bg-accent text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+                    <span className="hidden md:inline">Customer Support</span>
+                    <span className="hidden sm:inline md:hidden">Support</span>
+                  </button>
 
                   {header.customButton.visible && (
                     <StorefrontLink
@@ -491,7 +520,20 @@ function RootComponent() {
                     <p className="text-xs text-muted-foreground">
                       {formatCopyrightText(footer.copyrightText, footer.autoCurrentYear)}
                     </p>
-                    <div className="flex flex-wrap gap-6 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-6 text-xs text-muted-foreground">
+                      <button
+                        type="button"
+                        data-testid="footer-customer-support-btn"
+                        onClick={() => {
+                          setChatOpen(false);
+                          setSupportOpen(true);
+                        }}
+                        aria-label="Open Customer Support"
+                        className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1 py-0.5"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+                        <span>Customer Support</span>
+                      </button>
                       {visibleLegalLinks.map(leg => (
                         <StorefrontLink
                           key={leg.id}
@@ -533,8 +575,12 @@ function RootComponent() {
             </AmirBotErrorBoundary>
           )}
 
-          {/* Live support widget (Chatwoot) positioned on bottom-left when configured */}
-          {!isAdmin && <ChatwootWidget hidden={isAdmin} />}
+          {/* Customer Support Drawer (separate from AmirBot, hidden on admin routes) */}
+          {supportOpen && !isAdmin && (
+            <React.Suspense fallback={null}>
+              <CustomerSupportDrawer isOpen={supportOpen} onClose={() => setSupportOpen(false)} />
+            </React.Suspense>
+          )}
         </PublishedLayoutProvider>
   );
 }

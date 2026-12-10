@@ -3,6 +3,7 @@ import {
   env,
   getPublicRuntimeConfig,
   isBrevoConfigured,
+  isChatwootApiConfigured,
   isCloudinaryConfigured,
   isGmailRestConfigured,
   isTurnstileConfigured,
@@ -42,6 +43,11 @@ import {
 import { createOrderService, getPublicOrdersService } from '../services/order.js';
 import { getVapidPublicKey, subscribeCustomerPush } from '../services/push.js';
 import { getConfiguredShopHours, resolveEffectiveNow } from '../services/shopSettings.js';
+import {
+  getCustomerSupportMessages,
+  getCustomerSupportStatus,
+  sendCustomerSupportMessage,
+} from '../services/customerSupport.js';
 
 const asyncRoute =
   (fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) =>
@@ -71,6 +77,7 @@ export function createPublicRouter(): Router {
         gmailRestConfigured: isGmailRestConfigured(),
         brevoFallbackConfigured: isBrevoConfigured(),
         turnstileConfigured: isTurnstileConfigured(),
+        chatwootBridgeConfigured: isChatwootApiConfigured(),
       },
     });
   });
@@ -363,6 +370,36 @@ export function createPublicRouter(): Router {
     asyncRoute(async (req, res) => {
       const result = await subscribeCustomerPush(String(req.body?.orderId || ''), req.body?.subscription);
       res.json(result);
+    })
+  );
+
+  // --- Customer Support (Website -> Backend -> Chatwoot -> n8n Workflow 2 -> Gemini -> Chatwoot -> Customer) ---
+  router.get(
+    '/api/support/status',
+    asyncRoute(async (_req, res) => {
+      res.json(await getCustomerSupportStatus());
+    })
+  );
+
+  router.get(
+    '/api/support/messages',
+    asyncRoute(async (req, res) => {
+      const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : '';
+      const result = await getCustomerSupportMessages(sessionId);
+      res.status(result.serviceAvailable ? 200 : 503).json(result);
+    })
+  );
+
+  router.post(
+    '/api/support/message',
+    asyncRoute(async (req, res) => {
+      const result = await sendCustomerSupportMessage({
+        sessionId: String(req.body?.sessionId || ''),
+        message: String(req.body?.message || ''),
+        customerName: req.body?.customerName ? String(req.body.customerName) : undefined,
+        clientIp: getClientIp(req),
+      });
+      res.status(result.serviceAvailable ? 200 : 503).json(result);
     })
   );
 

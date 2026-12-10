@@ -126,10 +126,36 @@ export const env = {
   get chatwootBaseUrl(): string {
     return clean(process.env.CHATWOOT_PUBLIC_URL || process.env.CHATWOOT_BASE_URL).replace(/\/+$/, '');
   },
+  get chatwootApiBaseUrl(): string {
+    return clean(
+      process.env.CHATWOOT_API_BASE_URL || process.env.CHATWOOT_PUBLIC_URL || process.env.CHATWOOT_BASE_URL
+    ).replace(/\/+$/, '');
+  },
+  get chatwootApiAccessToken(): string {
+    return clean(process.env.CHATWOOT_API_ACCESS_TOKEN);
+  },
+  get chatwootAccountId(): string {
+    return clean(process.env.CHATWOOT_ACCOUNT_ID) || '1';
+  },
+  get chatwootInboxId(): number {
+    const parsed = Number.parseInt(clean(process.env.CHATWOOT_INBOX_ID) || '1', 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  },
   get chatwootWebsiteToken(): string {
     return clean(process.env.CHATWOOT_WEBSITE_TOKEN);
   },
 };
+
+export function isChatwootApiConfigured(): boolean {
+  const token = env.chatwootApiAccessToken;
+  return Boolean(
+    env.chatwootApiBaseUrl &&
+      token &&
+      !token.includes('CHANGE_ME') &&
+      !token.includes('PASTE_') &&
+      !token.includes('YOUR_')
+  );
+}
 
 export function isCloudinaryConfigured(): boolean {
   return Boolean(env.cloudinaryCloudName && env.cloudinaryApiKey && env.cloudinaryApiSecret);
@@ -156,6 +182,7 @@ export function getPublicRuntimeConfig() {
     chatwootEnabled: Boolean(env.chatwootBaseUrl && env.chatwootWebsiteToken),
     chatwootBaseUrl: env.chatwootBaseUrl && env.chatwootWebsiteToken ? env.chatwootBaseUrl : '',
     chatwootWebsiteToken: env.chatwootBaseUrl && env.chatwootWebsiteToken ? env.chatwootWebsiteToken : '',
+    customerSupportAvailable: isChatwootApiConfigured(),
     vapidPublicKey: env.vapidPublicKey,
   };
 }

@@ -601,7 +601,7 @@ export async function handleChatwootSupportReply(params: {
 
   if (shouldEscalate) {
     return {
-      reply: `Connecting you to an Amir Fast Food team member right away. For urgent matters, please call ${SHOP_PHONE_LOCAL}.`,
+      reply: `I understand you need direct assistance. Live agent handover is not available inside this chat right now, so for urgent order, payment, or complaint help please call Amir Fast Food directly at ${SHOP_PHONE_LOCAL} (${currentShop.hoursDisplay} PKT).`,
       shouldEscalate: true,
       model: getConfiguredGeminiModel(),
     };
@@ -609,17 +609,22 @@ export async function handleChatwootSupportReply(params: {
 
   if (!hasConfiguredGeminiKeyOrTestTransport()) {
     return {
-      reply: `Thank you for contacting Amir Fast Food! A support agent will reply shortly, or call us at ${SHOP_PHONE_LOCAL}. Hours: ${currentShop.hoursDisplay} PKT.`,
-      shouldEscalate: true,
+      reply: `Our automated Customer Support assistant is temporarily unavailable. For immediate help, please call Amir Fast Food at ${SHOP_PHONE_LOCAL}. Operating hours: ${currentShop.hoursDisplay} PKT.`,
+      shouldEscalate: false,
       model: getConfiguredGeminiModel(),
     };
   }
 
   await refreshMenuCache();
   const menuStr = buildRelevantMenuStr(cleanText);
-  const systemPrompt = `You are the customer support assistant for Amir Fast Food in Lahore (Chatwoot Inbox / WhatsApp Support).
+  const systemPrompt = `You are the automated Customer Support assistant for Amir Fast Food in Lahore (Customer Support Chat / WhatsApp Support).
 Answer politely in the customer's language (English, Urdu, or Roman Urdu) in 2-4 concise plain-text sentences.
-Never invent menu prices, payment confirmations, or delivery statuses.
+Never invent menu prices, payment confirmations, refund approvals, or delivery statuses.
+CRITICAL ACCURACY RULES:
+- Do NOT promise that a human agent will join this chat.
+- Do NOT display fake live-agent availability.
+- Do NOT claim a complaint or issue has been forwarded to a manager unless confirmed.
+- For urgent complaints, payment disputes, or live human help, politely direct the customer to call ${SHOP_PHONE_LOCAL}.
 Hours: ${currentShop.hoursDisplay} PKT (Currently: ${currentShop.open ? 'OPEN' : 'CLOSED'}).
 Address: ${SHOP_ADDRESS}. Phone: ${SHOP_PHONE_LOCAL}.
 Delivery: ${SHOP_DELIVERY_RADIUS_FREE_KM} km free, then PKR ${SHOP_DELIVERY_FEE_PER_KM}/extra km up to ${SHOP_DELIVERY_MAX_KM} km. COD fee PKR ${SHOP_COD_FEE} if COD & subtotal < ${SHOP_COD_THRESHOLD}.
@@ -645,8 +650,8 @@ ${menuStr}`;
     };
   } catch {
     return {
-      reply: `Thank you for messaging Amir Fast Food! Our team has received your inquiry and will reply shortly, or call ${SHOP_PHONE_LOCAL}.`,
-      shouldEscalate: true,
+      reply: `Our automated Customer Support assistant is temporarily unavailable. Please try again in a moment or call Amir Fast Food directly at ${SHOP_PHONE_LOCAL} (${currentShop.hoursDisplay} PKT).`,
+      shouldEscalate: false,
       model: getConfiguredGeminiModel(),
     };
   }

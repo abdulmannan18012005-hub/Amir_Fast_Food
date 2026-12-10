@@ -356,4 +356,43 @@ export const subscribeAdminPushFn = ({ data }: { data: any }) =>
 export const sendTestAdminPushFn = ({ data }: { data?: any }) =>
   apiRequest('/api/admin/push/test', { method: 'POST', body: data || {} });
 
+// --- Customer Support (Chatwoot -> n8n Workflow 2 -> Gemini) ---
+export interface SupportChatMessage {
+  id: string;
+  role: 'customer' | 'support';
+  content: string;
+  createdAt: string;
+}
+
+export interface SupportMessageResponse {
+  success: boolean;
+  serviceAvailable: boolean;
+  conversationId?: number;
+  userMessageId?: number;
+  reply?: string | null;
+  replyMessageId?: number | null;
+  pendingReply?: boolean;
+  notice?: string;
+  messages?: SupportChatMessage[];
+  error?: string;
+}
+
+export const getSupportStatusFn = () =>
+  apiRequest<{ available: boolean; phone: string }>('/api/support/status');
+
+export const getSupportMessagesFn = (sessionId: string) =>
+  apiRequest<{ success: boolean; serviceAvailable: boolean; messages: SupportChatMessage[] }>(
+    `/api/support/messages?sessionId=${encodeURIComponent(sessionId)}`
+  );
+
+export const sendSupportMessageFn = (data: {
+  sessionId: string;
+  message: string;
+  customerName?: string;
+}) =>
+  apiRequest<SupportMessageResponse>('/api/support/message', {
+    method: 'POST',
+    body: data,
+  });
+
 export { buildApiUrl, getApiBaseUrl };

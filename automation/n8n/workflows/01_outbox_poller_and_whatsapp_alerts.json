@@ -1,29 +1,12 @@
 {
-  "name": "01 - Amir Fast Food Outbox Poller & WhatsApp Alerts",
+  "createdAt": "2026-12-05T12:11:27.504Z",
+  "updatedAt": "2026-12-10T04:20:56.476Z",
+  "id": "NRyrFqsVUIiLjJoy",
+  "name": "01_outbox_poller_and_whatsapp_alerts",
+  "active": false,
   "nodes": [
     {
       "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "seconds",
-              "secondsInterval": 30
-            }
-          ]
-        }
-      },
-      "id": "schedule-poll-outbox",
-      "name": "Every 30 Seconds",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        180,
-        320
-      ]
-    },
-    {
-      "parameters": {
-        "method": "GET",
         "url": "={{ $env.RAILWAY_BACKEND_URL + '/api/integrations/outbox/pending?limit=25' }}",
         "sendHeaders": true,
         "headerParameters": {
@@ -38,43 +21,44 @@
           "timeout": 10000
         }
       },
-      "id": "fetch-pending-outbox",
+      "id": "20038d94-c48a-44f4-aa2f-92da620515a5",
       "name": "Fetch Pending Outbox",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        400,
-        320
+        -1540,
+        280
       ],
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "jsCode": "const err = $input.first().json;\nconsole.error('[OutboxPoller] Failed to fetch pending events from Railway:', JSON.stringify(err));\nreturn [];"
       },
-      "id": "log-fetch-error",
+      "id": "0d01a3d5-22e5-4d18-9fa9-49ec0d3b7dd2",
       "name": "Log Fetch Error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        620,
-        520
+        -1320,
+        480
       ]
     },
     {
       "parameters": {
-        "jsCode": "const res = $input.first().json;\nconst events = Array.isArray(res?.events) ? res.events : [];\nif (events.length === 0) return [];\n\nconst adminPhoneRaw = ($env.OWNER_WHATSAPP_JID || $env.ADMIN_WHATSAPP_NUMBER || '').trim();\nconst chatwootToken = ($env.CHATWOOT_API_ACCESS_TOKEN || '').trim();\nconst chatwootAccountId = ($env.CHATWOOT_ACCOUNT_ID || '1').trim();\nconst parsedInboxId = Number.parseInt($env.CHATWOOT_INBOX_ID || '1', 10);\nconst chatwootInboxId = Number.isFinite(parsedInboxId) && parsedInboxId > 0 ? parsedInboxId : 1;\nconst chatwootConfigured = Boolean(\n  chatwootToken &&\n  !chatwootToken.includes('CHANGE_ME') &&\n  !chatwootToken.includes('YOUR_')\n);\n\nfunction normalizeDigits(raw) {\n  if (!raw) return '';\n  const text = String(raw).trim();\n  const base = text.split('@')[0];\n  let digits = base.replace(/\\D/g, '');\n  if (!digits) return '';\n  if (digits.startsWith('0') && digits.length === 11) {\n    digits = '92' + digits.slice(1);\n  } else if (digits.startsWith('3') && digits.length === 10) {\n    digits = '92' + digits;\n  }\n  return digits.length >= 10 ? digits : '';\n}\n\nfunction toWahaChatId(raw) {\n  const digits = normalizeDigits(raw);\n  return digits ? `${digits}@c.us` : null;\n}\n\nfunction toE164(raw) {\n  const digits = normalizeDigits(raw);\n  return digits ? `+${digits}` : undefined;\n}\n\nconst adminWahaChatId = toWahaChatId(adminPhoneRaw);\nconst out = [];\n\nfor (const ev of events) {\n  const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};\n  const eventType = String(ev.event_type || '');\n  const shortCode = String(p.shortCode || ev.aggregate_id || '').slice(0, 12);\n  const customerRawPhone = String(p.customerPhone || p.phone || '').trim();\n  const customerWahaChatId = toWahaChatId(customerRawPhone);\n  const customerName = String(p.customerName || p.name || 'Amir Fast Food Customer').trim();\n\n  let wahaChatId = null;\n  let wahaText = '';\n  let needsChatwoot = false;\n\n  if (eventType === 'order.created') {\n    wahaChatId = customerWahaChatId;\n    wahaText = `Assalam-o-Alaikum ${customerName}! Your Amir Fast Food order #${shortCode} (PKR ${p.totalPayable || 0}) has been received. Status: ${p.status || 'pending'}.`;\n  } else if (eventType === 'order.status_changed') {\n    wahaChatId = customerWahaChatId;\n    wahaText = `Amir Fast Food Update: Order #${shortCode} is now \"${p.status || 'updated'}\".${p.riderName ? ' Rider: ' + p.riderName : ''}`;\n  } else if (eventType === 'payment.verified') {\n    wahaChatId = customerWahaChatId;\n    wahaText = `Payment ${p.paymentReviewStatus || 'verified'} for order #${shortCode}. Thank you for ordering from Amir Fast Food!`;\n  } else if (eventType === 'payment.proof_uploaded') {\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Admin Alert] Payment proof uploaded for order #${shortCode} (PKR ${p.totalPayable || 0}). Please review in /admin/kitchen.`;\n  } else if (eventType === 'support.escalated') {\n    needsChatwoot = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Support Escalation] Customer: ${customerName} (${customerRawPhone || 'N/A'})\\nMessage: ${String(p.message || '').slice(0, 300)}`;\n  } else if (eventType === 'refund.requested') {\n    needsChatwoot = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Refund Request] Order #${shortCode} - ${customerName} (${customerRawPhone || 'N/A'})\\nReason: ${String(p.reason || p.message || 'Customer refund request').slice(0, 300)}`;\n  } else if (eventType === 'feedback.submitted') {\n    const rating = Number(p.rating ?? 5);\n    if (rating <= 2) {\n      needsChatwoot = true;\n      wahaChatId = adminWahaChatId;\n      wahaText = `[Low Rating ${rating}/5] Order #${shortCode} - ${customerName}\\nComment: ${String(p.comment || '').slice(0, 250)}`;\n    }\n  }\n\n  const needsWaha = Boolean(wahaChatId && wahaText);\n  let canAttempt = true;\n  let skipReason = '';\n\n  if (needsChatwoot && !chatwootConfigured) {\n    canAttempt = false;\n    skipReason = 'CHATWOOT_API_ACCESS_TOKEN is not configured; keeping escalated outbox event pending.';\n  } else if (!needsChatwoot && !needsWaha) {\n    canAttempt = false;\n    skipReason = `No configured target channel (WAHA/Chatwoot) for event_type=${eventType}; keeping pending.`;\n  }\n\n  const phoneDigits = normalizeDigits(customerRawPhone);\n  const contactIdentifier = `amirfastfood:${phoneDigits || ev.aggregate_id || ev.id}`;\n  const chatwootMarker = `[Outbox:${ev.id}]`;\n  const chatwootLines = [\n    chatwootMarker,\n    `Event: ${eventType}`,\n    `Order/Aggregate: ${shortCode || 'N/A'}`,\n    `Customer: ${customerName}`,\n    customerRawPhone ? `Phone: ${customerRawPhone}` : null,\n    p.rating !== undefined ? `Rating: ${p.rating}/5` : null,\n    p.message ? `Message: ${p.message}` : null,\n    p.reason ? `Reason: ${p.reason}` : null,\n    p.comment ? `Comment: ${p.comment}` : null,\n    p.source ? `Source: ${p.source}` : null,\n  ].filter(Boolean);\n\n  out.push({\n    json: {\n      eventId: ev.id,\n      eventKey: ev.event_key || '',\n      eventType,\n      aggregateId: ev.aggregate_id || shortCode,\n      attempts: Number(ev.attempts || 0),\n      canAttempt,\n      skipReason,\n      needsChatwoot,\n      chatwootAccountId,\n      chatwootInboxId,\n      contactName: customerName,\n      contactPhoneE164: toE164(customerRawPhone) || '',\n      contactSearchQuery: toE164(customerRawPhone) || contactIdentifier,\n      contactIdentifier,\n      chatwootMarker,\n      chatwootBody: chatwootLines.join('\\n'),\n      needsWaha,\n      wahaSession: 'default',\n      wahaChatId: wahaChatId || '',\n      wahaText,\n    },\n  });\n}\n\nreturn out;"
+        "jsCode": "const res = $input.first().json;\nconst events = Array.isArray(res?.events) ? res.events : [];\nif (events.length === 0) return [];\n\nconst adminPhoneRaw = ($env.OWNER_WHATSAPP_JID || $env.ADMIN_WHATSAPP_NUMBER || '').trim();\nconst chatwootToken = ($env.CHATWOOT_API_ACCESS_TOKEN || '').trim();\nconst chatwootAccountId = ($env.CHATWOOT_ACCOUNT_ID || '1').trim();\nconst parsedInboxId = Number.parseInt($env.CHATWOOT_INBOX_ID || '1', 10);\nconst chatwootInboxId = Number.isFinite(parsedInboxId) && parsedInboxId > 0 ? parsedInboxId : 1;\n\nconst chatwootConfigured = Boolean(\n  chatwootToken &&\n  !chatwootToken.includes('CHANGE_ME') &&\n  !chatwootToken.includes('PASTE_') &&\n  !chatwootToken.includes('YOUR_')\n);\n\nfunction normalizeDigits(raw) {\n  if (!raw) return '';\n  const base = String(raw).trim().split('@')[0];\n  let digits = base.replace(/\\D/g, '');\n\n  if (digits.startsWith('0') && digits.length === 11) {\n    digits = '92' + digits.slice(1);\n  } else if (digits.startsWith('3') && digits.length === 10) {\n    digits = '92' + digits;\n  }\n\n  return digits.length >= 10 ? digits : '';\n}\n\nfunction toWahaChatId(raw) {\n  const digits = normalizeDigits(raw);\n  return digits ? `${digits}@c.us` : null;\n}\n\nfunction toE164(raw) {\n  const digits = normalizeDigits(raw);\n  return digits ? `+${digits}` : undefined;\n}\n\nconst adminWahaChatId = toWahaChatId(adminPhoneRaw);\nconst out = [];\n\nfor (const ev of events) {\n  const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};\n  const eventType = String(ev.event_type || '');\n  const shortCode = String(p.shortCode || ev.aggregate_id || '').slice(0, 12);\n  const customerRawPhone = String(p.customerPhone || p.phone || '').trim();\n  const customerName = String(p.customerName || p.name || 'Amir Fast Food Customer').trim();\n\n  let wahaChatId = null;\n  let wahaText = '';\n  let wantsWaha = false;\n  let needsChatwoot = false;\n\n  // Admin-only notifications: support escalations, refunds, payment proofs, and low ratings (<= 2).\n  if (eventType === 'support.escalated') {\n    needsChatwoot = true;\n    wantsWaha = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Support Escalation] Customer: ${customerName} (${customerRawPhone || 'N/A'})\\nMessage: ${String(p.message || '').slice(0, 300)}`;\n  } else if (eventType === 'refund.requested') {\n    needsChatwoot = true;\n    wantsWaha = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Refund Request] Order #${shortCode} - ${customerName} (${customerRawPhone || 'N/A'})\\nReason: ${String(p.reason || p.message || 'Customer refund request').slice(0, 300)}`;\n  } else if (eventType === 'refund.reviewed') {\n    const decision = String(p.decision || p.refundStatus || p.status || 'reviewed').toUpperCase();\n    const note = p.adminNote || p.note ? `\\nNote: ${String(p.adminNote || p.note).slice(0, 200)}` : '';\n    needsChatwoot = true;\n    wantsWaha = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Refund Reviewed - ${decision}] Order #${shortCode} - ${customerName}${note}`;\n  } else if (eventType === 'refund.paid') {\n    const paidAmt = p.refundTotal ?? p.amount ?? p.refundAmount;\n    const amountStr = paidAmt !== undefined && paidAmt !== null ? ` (PKR ${paidAmt})` : '';\n    const refStr = p.refundTrxRef ? `\\nTrx Ref: ${String(p.refundTrxRef).slice(0, 80)}` : '';\n    needsChatwoot = true;\n    wantsWaha = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Refund Paid] Order #${shortCode}${amountStr} - ${customerName}${refStr}\\nRefund has been marked as paid.`;\n  } else if (eventType === 'payment.proof_uploaded') {\n    wantsWaha = true;\n    wahaChatId = adminWahaChatId;\n    wahaText = `[Admin Alert] Payment proof uploaded for order #${shortCode} (PKR ${p.totalPayable || 0}). Please review in /admin/kitchen.`;\n  } else if (eventType === 'feedback.submitted') {\n    const rating = Number(p.rating ?? 5);\n    if (Number.isFinite(rating) && rating <= 2) {\n      needsChatwoot = true;\n      wantsWaha = true;\n      wahaChatId = adminWahaChatId;\n      wahaText = `[Low Rating ${rating}/5] Order #${shortCode} - ${customerName}\\nComment: ${String(p.comment || '').slice(0, 250)}`;\n    }\n  }\n\n  const needsWaha = Boolean(wantsWaha && wahaChatId && wahaText);\n\n  // Routine customer events & positive feedback are intentionally acknowledged without WhatsApp/Chatwoot alerts.\n  const intentionallyIgnored = [\n    'order.created',\n    'order.payment_approved',\n    'order.payment_rejected',\n    'order.status_changed',\n    'order.canceled',\n    'payment.verified',\n    'feedback.submitted',\n  ].includes(eventType) && !wantsWaha && !needsChatwoot;\n\n  let canAttempt = true;\n  let skipReason = '';\n\n  if (intentionallyIgnored) {\n    canAttempt = false;\n    skipReason = 'Intentionally ignored by notification policy; acknowledge without sending.';\n  } else if (needsChatwoot && !chatwootConfigured) {\n    canAttempt = false;\n    skipReason = 'CHATWOOT_API_ACCESS_TOKEN is not configured; keep event pending.';\n  } else if (wantsWaha && !wahaChatId) {\n    canAttempt = false;\n    skipReason = 'Admin WhatsApp number (OWNER_WHATSAPP_JID) is not configured; keep event pending.';\n  } else if (!needsWaha && !needsChatwoot) {\n    canAttempt = false;\n    skipReason = `Unknown or unsupported event type: ${eventType}; keep pending for review.`;\n  }\n\n  const phoneDigits = normalizeDigits(customerRawPhone);\n  const contactIdentifier = `amirfastfood:${phoneDigits || ev.aggregate_id || ev.id}`;\n  const chatwootMarker = `[Outbox:${ev.id}]`;\n\n  const chatwootLines = [\n    chatwootMarker,\n    `Event: ${eventType}`,\n    `Order/Aggregate: ${shortCode || 'N/A'}`,\n    `Customer: ${customerName}`,\n    customerRawPhone ? `Phone: ${customerRawPhone}` : null,\n    p.decision || p.refundStatus ? `Decision: ${p.decision || p.refundStatus}` : null,\n    (p.refundTotal ?? p.amount ?? p.refundAmount) !== undefined && (p.refundTotal ?? p.amount ?? p.refundAmount) !== null ? `Amount: PKR ${p.refundTotal ?? p.amount ?? p.refundAmount}` : null,\n    p.refundTrxRef ? `Refund Trx Ref: ${p.refundTrxRef}` : null,\n    p.rating !== undefined ? `Rating: ${p.rating}/5` : null,\n    p.message ? `Message: ${p.message}` : null,\n    p.reason ? `Reason: ${p.reason}` : null,\n    p.adminNote || p.note ? `Admin Note: ${p.adminNote || p.note}` : null,\n    p.comment ? `Comment: ${p.comment}` : null,\n    p.source ? `Source: ${p.source}` : null,\n  ].filter(Boolean);\n\n  out.push({\n    json: {\n      eventId: ev.id,\n      eventKey: ev.event_key || '',\n      eventType,\n      aggregateId: ev.aggregate_id || shortCode,\n      attempts: Number(ev.attempts || 0),\n      canAttempt,\n      intentionallyIgnored,\n      skipReason,\n      needsChatwoot,\n      chatwootAccountId,\n      chatwootInboxId,\n      contactName: customerName,\n      contactPhoneE164: toE164(customerRawPhone) || '',\n      contactSearchQuery: toE164(customerRawPhone) || contactIdentifier,\n      contactIdentifier,\n      chatwootMarker,\n      chatwootBody: chatwootLines.join('\\n'),\n      needsWaha,\n      wahaSession: 'default',\n      wahaChatId: wahaChatId || '',\n      wahaText,\n    },\n  });\n}\n\nreturn out;"
       },
-      "id": "split-normalize-events",
+      "id": "e1cce572-1675-4c47-b11e-b648629461a0",
       "name": "Split & Normalize Outbox Events",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        620,
-        320
+        -1320,
+        280
       ]
     },
     {
@@ -99,15 +83,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-can-attempt",
+      "id": "4c1f0fd5-1bdb-4fdd-87d0-69a59d38c5cf",
       "name": "If Ready To Deliver?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        840,
-        320
+        -1100,
+        280
       ]
     },
     {
@@ -115,13 +100,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const info = $input.item.json || {};\nconsole.warn('[OutboxRetry] Kept event pending:', info.eventId, info.eventType, info.skipReason || 'Missing delivery config');\nreturn { json: info };"
       },
-      "id": "log-skipped-pending",
+      "id": "58abfc0f-38b0-4852-afee-f1b7e5890083",
       "name": "Log Unconfigured (Keep Pending)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1060,
-        540
+        -540,
+        520
       ]
     },
     {
@@ -146,20 +131,20 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-needs-chatwoot",
+      "id": "a35f453d-0084-465d-b52f-a6c901ed26bd",
       "name": "If Needs Chatwoot?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1060,
-        320
+        -660,
+        280
       ]
     },
     {
       "parameters": {
-        "method": "GET",
         "url": "={{ 'http://chatwoot-web:3000/api/v1/accounts/' + $json.chatwootAccountId + '/contacts/search?q=' + encodeURIComponent($json.contactSearchQuery) }}",
         "sendHeaders": true,
         "headerParameters": {
@@ -174,13 +159,13 @@
           "timeout": 10000
         }
       },
-      "id": "chatwoot-search-contact",
+      "id": "8be97a83-1e72-4120-a2bc-88ed74ab9354",
       "name": "Chatwoot Search Contact",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1280,
-        140
+        -440,
+        100
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -192,13 +177,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const meta = $('Split & Normalize Outbox Events').item.json;\nconst res = $input.item.json;\nconst list = Array.isArray(res?.payload) ? res.payload : [];\nconst matched = list.find((c) =>\n  (meta.contactPhoneE164 && c.phone_number === meta.contactPhoneE164) ||\n  c.identifier === meta.contactIdentifier\n) || list[0];\n\nconst contactBody = {\n  inbox_id: meta.chatwootInboxId,\n  name: meta.contactName,\n  identifier: meta.contactIdentifier,\n};\nif (meta.contactPhoneE164) {\n  contactBody.phone_number = meta.contactPhoneE164;\n}\n\nreturn {\n  json: {\n    ...meta,\n    chatwootContactId: matched?.id || null,\n    chatwootCreateContactBody: contactBody,\n  },\n};"
       },
-      "id": "extract-chatwoot-contact",
+      "id": "14320c46-4cef-4320-8acd-d87f411aabf3",
       "name": "Extract Chatwoot Contact",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1500,
-        140
+        -220,
+        100
       ]
     },
     {
@@ -223,15 +208,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-contact-missing",
+      "id": "9fce47cb-fff1-4374-95ba-cd90d778c1c0",
       "name": "If Contact Missing?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1720,
-        140
+        0,
+        100
       ]
     },
     {
@@ -254,13 +240,13 @@
           "timeout": 10000
         }
       },
-      "id": "chatwoot-create-contact",
+      "id": "31149325-414e-466f-add4-3b584414a6ea",
       "name": "Chatwoot Create Contact",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1940,
-        40
+        220,
+        0
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -270,20 +256,19 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const meta = $('Split & Normalize Outbox Events').item.json;\nconst res = $input.item.json;\nconst createdId = res?.payload?.contact?.id || res?.payload?.id || res?.id;\nif (!createdId) {\n  throw new Error('Chatwoot Create Contact returned no contact id');\n}\nreturn {\n  json: {\n    ...meta,\n    chatwootContactId: createdId,\n  },\n};"
+        "jsCode": "const meta = $('Split & Normalize Outbox Events').item.json;\nconst res = $input.item.json;\n\nconst contact = res?.payload?.contact || res?.contact || res?.payload || res;\n\nconst createdId = contact?.id;\nif (!createdId) {\n  throw new Error('Chatwoot Create Contact returned no contact id');\n}\n\nconst contactInbox = contact?.contact_inboxes?.find(\n  item => Number(item?.inbox?.id) === Number(meta.chatwootInboxId)\n);\n\nconst sourceId =\n  contactInbox?.source_id ||\n  res?.payload?.contact_inbox?.source_id;\n\nif (!sourceId) {\n  throw new Error('Chatwoot contact inbox source_id was not returned');\n}\n\nreturn {\n  json: {\n    ...meta,\n    chatwootContactId: createdId,\n    chatwootSourceId: sourceId,\n  },\n};"
       },
-      "id": "attach-created-contact",
+      "id": "4582423a-b8d8-4233-94cb-07550c629dde",
       "name": "Attach Created Contact",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2160,
-        40
+        440,
+        0
       ]
     },
     {
       "parameters": {
-        "method": "GET",
         "url": "={{ 'http://chatwoot-web:3000/api/v1/accounts/' + $json.chatwootAccountId + '/contacts/' + $json.chatwootContactId + '/conversations' }}",
         "sendHeaders": true,
         "headerParameters": {
@@ -298,13 +283,13 @@
           "timeout": 10000
         }
       },
-      "id": "chatwoot-list-conversations",
+      "id": "d50c01da-12c3-4319-a5f6-ab586bb6ebd0",
       "name": "Chatwoot List Conversations",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2160,
-        220
+        440,
+        180
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -316,13 +301,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const meta = $('Extract Chatwoot Contact').item.json;\nconst res = $input.item.json;\nconst conversations = Array.isArray(res?.payload) ? res.payload : [];\nconst openConv = conversations.find((c) => {\n  const statusOk = c.status === 'open' || c.status === 'pending' || c.status === 'snoozed';\n  const inboxOk = Number(c.inbox_id) === Number(meta.chatwootInboxId);\n  return statusOk && inboxOk;\n}) || conversations.find((c) => c.status === 'open' || c.status === 'pending');\n\nreturn {\n  json: {\n    ...meta,\n    chatwootConversationId: openConv?.id || null,\n  },\n};"
       },
-      "id": "pick-open-conversation",
+      "id": "73225665-4c6c-49d0-bfe1-555ad9e702e6",
       "name": "Pick Open Conversation",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2380,
-        220
+        660,
+        180
       ]
     },
     {
@@ -347,15 +332,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-conversation-missing",
+      "id": "8623f067-3737-4f5c-b5c0-9929d3e9d6af",
       "name": "If Conversation Missing?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2600,
-        220
+        880,
+        180
       ]
     },
     {
@@ -373,18 +359,18 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ source_id: $json.contactIdentifier, inbox_id: $json.chatwootInboxId, contact_id: $json.chatwootContactId, status: 'open', additional_attributes: { aggregate_id: $json.aggregateId, source: 'amir-outbox' } }) }}",
+        "jsonBody": "={{ JSON.stringify({\n  source_id: $json.chatwootSourceId,\n  inbox_id: $json.chatwootInboxId,\n  contact_id: $json.chatwootContactId,\n  status: 'open',\n  additional_attributes: {\n    aggregate_id: $json.aggregateId,\n    source: 'amir-outbox'\n  }\n}) }}",
         "options": {
           "timeout": 10000
         }
       },
-      "id": "chatwoot-create-conversation",
+      "id": "03ba827f-baa5-4d94-8693-3f8c41aec990",
       "name": "Chatwoot Create Conversation",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2820,
-        40
+        1100,
+        0
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -396,18 +382,17 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const meta = $('Split & Normalize Outbox Events').item.json;\nconst res = $input.item.json;\nconst convId = res?.id || res?.payload?.id;\nif (!convId) {\n  throw new Error('Chatwoot Create Conversation returned no conversation id');\n}\nreturn {\n  json: {\n    ...meta,\n    chatwootConversationId: convId,\n    alreadyPostedToChatwoot: false,\n  },\n};"
       },
-      "id": "attach-created-conversation",
+      "id": "e4a8f944-a2ab-4fd9-af7a-350ce5573cd0",
       "name": "Attach Created Conversation",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3040,
-        40
+        1320,
+        0
       ]
     },
     {
       "parameters": {
-        "method": "GET",
         "url": "={{ 'http://chatwoot-web:3000/api/v1/accounts/' + $json.chatwootAccountId + '/conversations/' + $json.chatwootConversationId + '/messages' }}",
         "sendHeaders": true,
         "headerParameters": {
@@ -422,13 +407,13 @@
           "timeout": 10000
         }
       },
-      "id": "chatwoot-list-messages",
+      "id": "ca8b4dfb-3410-4b3e-91b9-25443ec3fd66",
       "name": "Chatwoot List Messages",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2820,
-        260
+        1100,
+        220
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -440,13 +425,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const meta = $('Pick Open Conversation').item.json;\nconst res = $input.item.json;\nconst messages = Array.isArray(res?.payload) ? res.payload : (Array.isArray(res) ? res : []);\nconst alreadyPostedToChatwoot = messages.some((m) => String(m?.content || '').includes(meta.chatwootMarker));\nreturn {\n  json: {\n    ...meta,\n    alreadyPostedToChatwoot,\n  },\n};"
       },
-      "id": "check-outbox-marker",
+      "id": "b2e326d8-a837-4882-b90f-c1d83b7d97eb",
       "name": "Check Outbox Marker",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3040,
-        260
+        1320,
+        220
       ]
     },
     {
@@ -471,15 +456,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-should-post-note",
+      "id": "c5aeb6f4-e7d2-473c-a49c-535d22a0880f",
       "name": "If Note Not Already Posted?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3280,
-        140
+        1560,
+        100
       ]
     },
     {
@@ -497,18 +483,18 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content: $json.chatwootBody, message_type: 'incoming', private: false }) }}",
+        "jsonBody": "={{ JSON.stringify({\n  content: $json.chatwootBody,\n  message_type: 'outgoing',\n  private: true\n}) }}",
         "options": {
           "timeout": 10000
         }
       },
-      "id": "chatwoot-post-note",
+      "id": "ebb8b4f4-81d1-4b4d-a272-2ac8427417a0",
       "name": "Chatwoot Post Escalation Note",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3520,
-        60
+        1800,
+        20
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -520,13 +506,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const meta = $('Split & Normalize Outbox Events').item.json;\nreturn { json: { ...meta, chatwootDelivered: true } };"
       },
-      "id": "carry-event-after-chatwoot",
+      "id": "104bc07c-1c39-4198-9a7e-b3155f1d051e",
       "name": "Carry Event After Chatwoot",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3760,
-        140
+        2040,
+        100
       ]
     },
     {
@@ -551,15 +537,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-needs-waha",
+      "id": "97062b95-00af-4c56-80c2-56ed951747de",
       "name": "If Needs WAHA?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4000,
-        320
+        2280,
+        280
       ]
     },
     {
@@ -582,13 +569,13 @@
           "timeout": 12000
         }
       },
-      "id": "send-waha-text",
+      "id": "5de4c10f-7d93-4513-aedd-5ffd26459edf",
       "name": "Send WAHA WhatsApp Text",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4240,
-        240
+        2520,
+        200
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -600,13 +587,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const meta = $('Split & Normalize Outbox Events').item.json;\nreturn {\n  json: {\n    eventId: meta.eventId,\n    eventType: meta.eventType,\n    status: 'dispatched',\n  },\n};"
       },
-      "id": "prepare-ack-payload",
+      "id": "760d8ca5-3dff-496a-ace2-f5eb89a52c6b",
       "name": "Prepare Ack Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4480,
-        240
+        2760,
+        200
       ]
     },
     {
@@ -629,13 +616,13 @@
           "timeout": 10000
         }
       },
-      "id": "ack-outbox-dispatched",
+      "id": "a55d3419-07a3-4acb-9dcb-24552fb6d89e",
       "name": "Ack Outbox Dispatched",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4720,
-        240
+        3000,
+        200
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -647,28 +634,70 @@
         "mode": "runOnceForEachItem",
         "jsCode": "let meta = {};\ntry {\n  meta = $('Split & Normalize Outbox Events').item.json || {};\n} catch (_) {}\nconst info = $input.item.json || {};\nconsole.error('[OutboxRetry] Delivery failed; event left pending for retry (NOT marked dispatched):', JSON.stringify({\n  eventId: meta.eventId || info.eventId || null,\n  eventType: meta.eventType || info.eventType || null,\n  error: info.error || info.message || info,\n}));\nreturn { json: { eventId: meta.eventId || null, retryPending: true } };"
       },
-      "id": "log-delivery-failure",
+      "id": "dc63f229-0811-45ce-9af9-2c3529ebd5ef",
       "name": "Log Failure (Keep Pending)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4480,
-        520
+        2760,
+        480
       ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds"
+            }
+          ]
+        }
+      },
+      "id": "ab3a0594-18d2-4a95-8d74-dd9e28f661d0",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1760,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f90d9080-d7b3-4c8a-baa2-adb7c3169831",
+              "leftValue": "={{ Boolean($json.intentionallyIgnored) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -860,
+        420
+      ],
+      "id": "c3274c7f-1211-479e-adca-2503dc092b7d",
+      "name": "If Intentionally Ignored"
     }
   ],
   "connections": {
-    "Every 30 Seconds": {
-      "main": [
-        [
-          {
-            "node": "Fetch Pending Outbox",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Fetch Pending Outbox": {
       "main": [
         [
@@ -709,7 +738,7 @@
         ],
         [
           {
-            "node": "Log Unconfigured (Keep Pending)",
+            "node": "If Intentionally Ignored",
             "type": "main",
             "index": 0
           }
@@ -1020,11 +1049,72 @@
           }
         ]
       ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Pending Outbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Intentionally Ignored": {
+      "main": [
+        [
+          {
+            "node": "Ack Outbox Dispatched",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Unconfigured (Keep Pending)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "1"
+  "staticData": null,
+  "meta": null,
+  "pinData": {
+    "Split & Normalize Outbox Events": [
+      {
+        "json": {
+          "eventId": "TEST-REFUND-001",
+          "eventKey": "test.refund.requested",
+          "eventType": "refund.requested",
+          "aggregateId": "TESTORDER01",
+          "attempts": 0,
+          "canAttempt": true,
+          "intentionallyIgnored": false,
+          "skipReason": "",
+          "needsChatwoot": true,
+          "chatwootAccountId": "1",
+          "chatwootInboxId": 1,
+          "contactName": "Test Customer",
+          "contactPhoneE164": "+923001234567",
+          "contactSearchQuery": "+923001234567",
+          "contactIdentifier": "amirfastfood:923001234567",
+          "chatwootMarker": "[Outbox:TEST-REFUND-001]",
+          "chatwootBody": "[Outbox:TEST-REFUND-001]\nEvent: refund.requested\nOrder/Aggregate: TESTORDER01\nCustomer: Test Customer\nPhone: 03001234567\nReason: Testing refund notification routing",
+          "needsWaha": true,
+          "wahaSession": "default",
+          "wahaChatId": "923144171027@c.us",
+          "wahaText": "[Refund Request] Order #TESTORDER01 - Test Customer (03001234567)\nReason: Testing refund notification routing"
+        }
+      }
+    ]
+  },
+  "versionId": "9b24833c-1819-4ad6-bc33-90ca6cd0f98c",
+  "triggerCount": 0,
+  "tags": []
 }

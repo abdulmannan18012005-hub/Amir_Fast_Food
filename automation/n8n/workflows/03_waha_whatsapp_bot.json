@@ -1,5 +1,9 @@
 {
-  "name": "03 - WAHA GOWS WhatsApp Customer Bot",
+  "createdAt": "2026-12-05T11:09:45.697Z",
+  "updatedAt": "2026-12-05T20:54:34.813Z",
+  "id": "VBagKZVVn1gyTIUf",
+  "name": "03_waha_whatsapp_bot",
+  "active": false,
   "nodes": [
     {
       "parameters": {
@@ -7,27 +11,27 @@
         "path": "waha-incoming",
         "options": {}
       },
-      "id": "waha-incoming-webhook",
+      "id": "bf201086-7c6c-4795-baa2-74bcb73bd22b",
       "name": "WAHA Incoming Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        180,
-        300
+        -600,
+        60
       ],
       "webhookId": "amir-waha-incoming"
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json.body || $input.first().json || {};\nif (raw.event && raw.event !== 'message') {\n  return [];\n}\n\nconst payload = raw.payload || {};\nconst info = payload._data?.Info || {};\nconst msg = payload._data?.Message || {};\n\nconst isFromMe = payload.fromMe === true || info.IsFromMe === true;\nif (isFromMe) {\n  return [];\n}\n\nconst rawFrom = String(payload.from || info.Chat || '').trim();\nif (\n  !rawFrom ||\n  rawFrom === 'status@broadcast' ||\n  rawFrom.endsWith('@g.us') ||\n  rawFrom.endsWith('@broadcast') ||\n  rawFrom.endsWith('@newsletter')\n) {\n  return [];\n}\n\nconst bodyText = String(\n  payload.body ||\n  msg.conversation ||\n  msg.extendedTextMessage?.text ||\n  msg.imageMessage?.caption ||\n  msg.videoMessage?.caption ||\n  ''\n).trim();\n\nif (!bodyText) {\n  return [];\n}\n\nlet chatId = rawFrom;\nlet digitsSource = rawFrom;\nif (rawFrom.endsWith('@lid')) {\n  const senderAlt = String(info.SenderAlt || '').trim();\n  if (senderAlt && (senderAlt.endsWith('@s.whatsapp.net') || senderAlt.endsWith('@c.us'))) {\n    digitsSource = senderAlt;\n    chatId = senderAlt.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n  }\n} else if (rawFrom.endsWith('@s.whatsapp.net')) {\n  chatId = rawFrom.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n}\n\nlet digits = digitsSource.split('@')[0].replace(/\\D/g, '');\nif (rawFrom.endsWith('@lid') && chatId.endsWith('@lid')) {\n  digits = '';\n}\nconst customerPhone = digits.startsWith('92') && digits.length === 12\n  ? '0' + digits.slice(2)\n  : digits;\n\nconst customerName = String(\n  info.PushName ||\n  payload._data?.pushName ||\n  payload._data?.notifyName ||\n  'WhatsApp Customer'\n).trim();\n\nconst orderMatch = bodyText.match(/(?:#|order\\s*#?|track\\s*#?)([a-f0-9-]{6,36}|[A-Z0-9]{6,12})/i);\nconst orderCode = orderMatch ? orderMatch[1] : '';\nconst isOrderLookup = Boolean(orderCode && customerPhone);\n\nreturn [{\n  json: {\n    session: String(raw.session || 'default'),\n    chatId,\n    customerName,\n    customerPhone,\n    message: bodyText,\n    orderCode,\n    isOrderLookup,\n  },\n}];"
+        "jsCode": "const raw = $input.first().json.body || $input.first().json || {};\n\nif (raw.event && raw.event !== 'message') {\n  return [];\n}\n\nconst payload = raw.payload || {};\nconst info = payload._data?.Info || {};\nconst msg = payload._data?.Message || {};\n\nconst isFromMe = payload.fromMe === true || info.IsFromMe === true;\nif (isFromMe) {\n  return [];\n}\n\nconst rawFrom = String(payload.from || info.Chat || '').trim();\nif (\n  !rawFrom ||\n  rawFrom === 'status@broadcast' ||\n  rawFrom.endsWith('@g.us') ||\n  rawFrom.endsWith('@broadcast') ||\n  rawFrom.endsWith('@newsletter')\n) {\n  return [];\n}\n\nconst bodyText = String(\n  payload.body ||\n  msg.conversation ||\n  msg.extendedTextMessage?.text ||\n  msg.imageMessage?.caption ||\n  msg.videoMessage?.caption ||\n  ''\n).trim();\n\nif (!bodyText) {\n  return [];\n}\n\n// Deduplicate duplicate WAHA webhooks by message ID\nconst messageId = String(payload.id || info.ID || '').trim();\nif (messageId) {\n  const staticData = $getWorkflowStaticData('global');\n  if (!staticData.seenWahaIds || typeof staticData.seenWahaIds !== 'object') {\n    staticData.seenWahaIds = {};\n  }\n  const now = Date.now();\n  const ttlMs = 10 * 60 * 1000;\n  for (const [k, ts] of Object.entries(staticData.seenWahaIds)) {\n    if (now - Number(ts) > ttlMs) delete staticData.seenWahaIds[k];\n  }\n  if (staticData.seenWahaIds[messageId]) {\n    return [];\n  }\n  staticData.seenWahaIds[messageId] = now;\n  const keys = Object.keys(staticData.seenWahaIds);\n  if (keys.length > 200) {\n    delete staticData.seenWahaIds[keys[0]];\n  }\n}\n\nlet chatId = rawFrom;\nlet digitsSource = rawFrom;\nif (rawFrom.endsWith('@lid')) {\n  const senderAlt = String(info.SenderAlt || '').trim();\n  if (senderAlt && (senderAlt.endsWith('@s.whatsapp.net') || senderAlt.endsWith('@c.us'))) {\n    digitsSource = senderAlt;\n    chatId = senderAlt.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n  }\n} else if (rawFrom.endsWith('@s.whatsapp.net')) {\n  chatId = rawFrom.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n}\n\nlet digits = digitsSource.split('@')[0].replace(/\\D/g, '');\nif (rawFrom.endsWith('@lid') && chatId.endsWith('@lid')) {\n  digits = '';\n}\nconst customerPhone = digits.startsWith('92') && digits.length === 12 ? '0' + digits.slice(2) : digits;\nconst customerName = String(\n  info.PushName ||\n  payload._data?.pushName ||\n  payload._data?.notifyName ||\n  'WhatsApp Customer'\n).trim();\n\n// Match explicit #<code>, order number/id/code <code>, or order/track <alphanumeric-with-digit>\n// Never matches plain words like status, delivery, or payment.\nconst orderMatch = bodyText.match(\n  /(?:\\border\\s*(?:number|no\\.?|id|code)\\s*[:#-]?\\s*#?|\\border\\s*#|\\btrack\\s*#|#)\\s*([A-Z0-9-]{6,36})\\b|\\b(?:order|track)\\s+(?=[A-Z0-9-]*\\d)([A-Z0-9-]{6,36})\\b/i\n);\nconst orderCode = orderMatch ? String(orderMatch[1] || orderMatch[2] || '').trim().toUpperCase() : '';\nconst isOrderLookup = Boolean(orderCode && customerPhone);\n\nreturn [{\n  json: {\n    messageId,\n    session: String(raw.session || 'default'),\n    chatId,\n    customerName,\n    customerPhone,\n    message: bodyText,\n    orderCode,\n    isOrderLookup,\n  },\n}];"
       },
-      "id": "normalize-waha-gows",
+      "id": "4f674670-5f8e-428b-a3dd-099b31742788",
       "name": "Normalize WAHA GOWS Message",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        420,
-        300
+        -360,
+        60
       ]
     },
     {
@@ -52,15 +56,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-order-lookup",
+      "id": "a06c0aa1-f9db-461b-903e-c2512ef8c886",
       "name": "If Order Code Lookup?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        660,
-        300
+        -120,
+        60
       ]
     },
     {
@@ -83,31 +88,32 @@
           "timeout": 10000
         }
       },
-      "id": "lookup-order-status",
+      "id": "a9e67779-6625-429c-b000-0702a290d283",
       "name": "Lookup Order Status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        900,
-        160
+        120,
+        -80
       ],
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 2000,
+      "alwaysOutputData": false,
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst res = $input.item.json || {};\nif (res.success && res.order) {\n  const o = res.order;\n  const lines = [\n    `Order #${o.shortCode} Status: *${o.status}*`,\n    `Total: PKR ${o.totalPayable} (${o.paymentMethod || 'cod'})`,\n    o.paymentReviewStatus ? `Payment Review: ${o.paymentReviewStatus}` : null,\n    o.riderName ? `Rider: ${o.riderName}` : null,\n  ].filter(Boolean);\n  return {\n    json: {\n      session: ctx.session,\n      chatId: ctx.chatId,\n      replyText: lines.join('\\n'),\n      foundOrder: true,\n    },\n  };\n}\nreturn {\n  json: {\n    ...ctx,\n    foundOrder: false,\n  },\n};"
+        "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst res = $input.item.json || {};\n\nif (res.success && res.order) {\n  const o = res.order;\n  const paymentMethod = String(o.paymentMethod || '').toLowerCase().replace(/[\\s-]+/g, '_');\n  const paymentReview = String(o.paymentReviewStatus || '').toLowerCase().replace(/[\\s-]+/g, '_');\n\n  let paymentMessage;\n  if (['cod', 'cash_on_delivery', 'cash'].includes(paymentMethod)) {\n    paymentMessage = 'Pay on Delivery (Cash on Delivery)';\n  } else if (['pending', 'under_review', 'awaiting_verification'].includes(paymentReview)) {\n    paymentMessage = 'Awaiting Payment Verification';\n  } else if (['verified', 'approved', 'accepted'].includes(paymentReview)) {\n    paymentMessage = 'Payment Verified';\n  } else if (['rejected', 'failed'].includes(paymentReview)) {\n    paymentMessage = 'Payment Rejected';\n  } else if (paymentReview && paymentReview !== 'not_required') {\n    paymentMessage = paymentReview.replace(/_/g, ' ');\n  } else if (paymentReview === 'not_required') {\n    paymentMessage = 'Verification Not Required';\n  } else {\n    paymentMessage = 'Payment Information Unavailable';\n  }\n\n  const totalNum = Number(o.totalPayable);\n  const totalStr = Number.isFinite(totalNum) ? `PKR ${totalNum}` : 'Unavailable';\n\n  const lines = [\n    `Order #${o.shortCode || ctx.orderCode} Status: ${o.status || 'Unavailable'}`,\n    `Total: ${totalStr}`,\n    `Payment Method: ${paymentMethod || 'Unavailable'}`,\n    `Payment Status: ${paymentMessage}`,\n    o.riderName ? `Rider: ${o.riderName}` : null,\n  ].filter(Boolean);\n\n  return {\n    json: {\n      session: ctx.session,\n      chatId: ctx.chatId,\n      replyText: lines.join('\\n'),\n      foundOrder: true,\n    },\n  };\n}\n\nreturn {\n  json: {\n    ...ctx,\n    foundOrder: false,\n  },\n};"
       },
-      "id": "format-order-lookup-reply",
+      "id": "8c8a00b9-33e6-4b78-afc3-015b4d717c8a",
       "name": "Format Order Lookup",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1140,
-        160
+        360,
+        -80
       ]
     },
     {
@@ -132,15 +138,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "if-order-found",
+      "id": "d256b86f-3db0-4d42-81e1-a8635f7486b7",
       "name": "If Order Found?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1360,
-        160
+        580,
+        -80
       ]
     },
     {
@@ -160,16 +167,16 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ message: $('Normalize WAHA GOWS Message').item.json.message, customerName: $('Normalize WAHA GOWS Message').item.json.customerName }) }}",
         "options": {
-          "timeout": 15000
+          "timeout": 30000
         }
       },
-      "id": "call-gemini-waha-reply",
+      "id": "0efdaa37-55b1-4cc3-b17d-817b68ec2e8b",
       "name": "Call Gemini 3.1 Reply",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        900,
-        400
+        120,
+        160
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -181,13 +188,13 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst res = $input.item.json || {};\nconst replyText = String(res.reply || 'Assalam-o-Alaikum! Please place or track your order at Amir Fast Food.').trim();\nreturn {\n  json: {\n    session: ctx.session,\n    chatId: ctx.chatId,\n    replyText,\n  },\n};"
       },
-      "id": "prepare-waha-reply",
+      "id": "111fc475-4e9d-4d50-a2f0-93dccba7136b",
       "name": "Prepare WAHA Text Reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1140,
-        400
+        360,
+        160
       ]
     },
     {
@@ -210,13 +217,13 @@
           "timeout": 12000
         }
       },
-      "id": "send-waha-reply",
+      "id": "e0581a5a-6eba-4103-956a-7ac69a45d40c",
       "name": "Send WhatsApp Reply",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1620,
-        300
+        840,
+        60
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -228,13 +235,41 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const err = $input.item.json || {};\nconsole.error('[WAHABot] Request failed:', JSON.stringify(err));\nreturn { json: { logged: true } };"
       },
-      "id": "log-waha-bot-error",
+      "id": "0f369cae-7d9f-4bbc-95b7-42c0d5128879",
       "name": "Log WAHA Bot Error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1620,
-        520
+        840,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst err = $input.item.json || {};\nconst statusCode = Number(err.statusCode || err.error?.status || err.httpCode || 0);\nconst errMsg = String(err.message || err.error?.message || '').toLowerCase();\nconst isNotFound = statusCode === 404 || errMsg.includes('404') || errMsg.includes('no matching order');\nconst replyText = isNotFound\n  ? `I could not find an order matching #${ctx.orderCode} for your WhatsApp number. Please verify your order code or check your order on our website.`\n  : 'Our order status service is temporarily unavailable. Please try again shortly or call Amir Fast Food at 0301-4265785.';\nreturn {\n  json: {\n    session: ctx.session,\n    chatId: ctx.chatId,\n    replyText,\n  },\n};"
+      },
+      "id": "handle-order-lookup-error",
+      "name": "Handle Order Lookup Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ctx = $('Normalize WAHA GOWS Message').item.json;\nconst err = $input.item.json || {};\nconsole.error('[WAHABot] Gemini backend unavailable:', JSON.stringify(err));\nreturn {\n  json: {\n    session: ctx.session,\n    chatId: ctx.chatId,\n    replyText: 'Our automated WhatsApp assistant is temporarily unavailable. Please try again shortly or call Amir Fast Food at 0301-4265785.',\n  },\n};"
+      },
+      "id": "handle-gemini-fallback",
+      "name": "Fallback Reply On AI Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        560
       ]
     }
   ],
@@ -290,7 +325,7 @@
         ],
         [
           {
-            "node": "Call Gemini 3.1 Reply",
+            "node": "Handle Order Lookup Error",
             "type": "main",
             "index": 0
           }
@@ -337,7 +372,7 @@
         ],
         [
           {
-            "node": "Log WAHA Bot Error",
+            "node": "Fallback Reply On AI Error",
             "type": "main",
             "index": 0
           }
@@ -366,11 +401,37 @@
           }
         ]
       ]
+    },
+    "Handle Order Lookup Error": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback Reply On AI Error": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "1"
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "versionId": "64d00c0c-8a42-4906-a20e-a5b45b064250",
+  "triggerCount": 0,
+  "tags": []
 }
