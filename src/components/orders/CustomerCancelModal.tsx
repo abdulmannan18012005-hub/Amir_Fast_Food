@@ -5,7 +5,6 @@ import { getCancellationToken } from '../../lib/activeOrders';
 import { uploadFileDirectToCloudinary } from '../../lib/apiClient';
 import { signCancellationProofUploadFn, uploadCancellationProofFn, cancelOrderCustomerFn } from '../../lib/backendApi';
 import { getPublicRuntimeConfig } from '../../lib/runtimeConfig';
-import { TurnstileWidget } from '../security/TurnstileWidget';
 import { SHOP_PHONE_LOCAL } from '../../lib/shop';
 
 interface CustomerCancelModalProps {
@@ -31,7 +30,6 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [turnstileToken, setTurnstileToken] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -111,16 +109,13 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
       if (isOnline && file) {
         const cfg = await getPublicRuntimeConfig();
         if (cfg.cloudinaryEnabled) {
-          const signed = await signCancellationProofUploadFn(
-            {
-              orderId: order.id,
-              cancellationToken: token,
-              mimeType: file.type,
-              fileSizeBytes: file.size,
-              fileName: file.name,
-            },
-            turnstileToken
-          );
+          const signed = await signCancellationProofUploadFn({
+            orderId: order.id,
+            cancellationToken: token,
+            mimeType: file.type,
+            fileSizeBytes: file.size,
+            fileName: file.name,
+          });
           const uploaded = await uploadFileDirectToCloudinary(file, signed);
           proofPath = `cloudinary:authenticated:${uploaded.format || 'png'}:${uploaded.publicId}`;
         } else {
@@ -132,7 +127,6 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
           });
 
           const uploadRes = await uploadCancellationProofFn({
-            turnstileToken,
             data: {
               orderId: order.id,
               cancellationToken: token,
@@ -152,7 +146,6 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
 
       // 2. Submit cancellation
       const cancelRes = await cancelOrderCustomerFn({
-        turnstileToken,
         data: {
           orderId: order.id,
           cancellationToken: token,
@@ -337,8 +330,6 @@ export function CustomerCancelModal({ isOpen, onClose, order, onSuccess }: Custo
               <span>{errorMsg}</span>
             </div>
           )}
-
-          <TurnstileWidget onTokenChange={setTurnstileToken} action="cancellation" className="flex justify-center" />
 
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">

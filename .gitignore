@@ -19,14 +19,16 @@ amirbot_py/.venv/
 .env.*
 !.env.example
 infra/local-stack/.env.docker
-infra/local-stack/cloudflared-config.yml
 !infra/local-stack/.env.docker.example
-!infra/local-stack/cloudflared-config.example.yml
-.cloudflared/
+infra/oracle-prod/.env.oracle
+!infra/oracle-prod/.env.oracle.example
+infra/aws-prod/.env.aws
+!infra/aws-prod/.env.aws.example
 credentials.json
 token.json
 *.pem
 *.key
+*.age
 
 # Local Docker runtime data
 infra/local-stack/data/
@@ -53,3 +55,7 @@ FINAL_REPORT_V11.md
 
 # Misc
 current_codebase.txt
+FULL_CODEBASE_AUDIT.txt
+LOCAL_BACKUP.txt
+LOCAL_SERVICE_TEST_RESULTS.txt
+infra/aws-prod/AWS_*_REPORT.txt

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ChefHat } from 'lucide-react';
 import { loginAdminFn, validateAdminSessionFn } from '../../lib/backendApi';
-import { TurnstileWidget } from '../security/TurnstileWidget';
 import { clearAdminSession } from '../../lib/adminSession';
 import { getErrorCode } from '../../lib/errors';
 
@@ -11,7 +10,6 @@ export function PinGate({ children, onUnlock }: { children: React.ReactNode, onU
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState('');
 
   useEffect(() => {
     // Validate HttpOnly server session cookie on mount
@@ -55,7 +53,7 @@ export function PinGate({ children, onUnlock }: { children: React.ReactNode, onU
     setLoading(true);
     setError('');
     try {
-      const res = await loginAdminFn({ data: { pin: pin.trim(), turnstileToken } });
+      const res = await loginAdminFn({ data: { pin: pin.trim() } });
       if (res.success) {
         setPin('');
         setIsAuthenticated(true);
@@ -105,7 +103,6 @@ export function PinGate({ children, onUnlock }: { children: React.ReactNode, onU
             autoFocus
             disabled={loading}
           />
-          <TurnstileWidget onTokenChange={setTurnstileToken} action="admin_login" theme="dark" className="mb-4 flex justify-center" />
           <button type="submit" disabled={loading} className="w-full bg-primary text-primary-foreground font-bold py-3 rounded-xl disabled:opacity-50 transition-opacity">
             {loading ? 'Unlocking...' : 'Unlock'}
           </button>

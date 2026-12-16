@@ -25,7 +25,7 @@
         { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains; preload" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://*.trycloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://encrypted-tbn0.gstatic.com https://theleo.co.uk https://*.supabase.co; font-src 'self' data:; connect-src 'self' http://localhost:4000 https://*.up.railway.app https://*.supabase.co wss://*.supabase.co https://api.cloudinary.com https://res.cloudinary.com https://challenges.cloudflare.com https://*.trycloudflare.com; frame-src https://www.openstreetmap.org https://challenges.cloudflare.com https://*.trycloudflare.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://encrypted-tbn0.gstatic.com https://theleo.co.uk https://*.supabase.co; font-src 'self' data:; connect-src 'self' http://localhost:4000 https://*.up.railway.app https://*.supabase.co wss://*.supabase.co https://api.cloudinary.com https://res.cloudinary.com; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
         },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(self)" }
       ]

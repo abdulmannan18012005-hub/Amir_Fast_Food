@@ -13,7 +13,7 @@ import {
   verifyAdminToken,
 } from '../middleware/auth.js';
 import { csrfAdminGuard } from '../middleware/csrf.js';
-import { requireTurnstile } from '../middleware/turnstile.js';
+import { createAntiBotGuard } from '../middleware/antiBot.js';
 import {
   getProofSignedUrl,
   listCancellationsAdmin,
@@ -78,7 +78,7 @@ export function createAdminRouter(): Router {
   // --- Auth Routes ---
   router.post(
     '/auth/login',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'admin_login', maxRequests: 10, windowSeconds: 900 }),
     asyncRoute(async (req, res) => {
       try {
         const ip = getClientIp(req);

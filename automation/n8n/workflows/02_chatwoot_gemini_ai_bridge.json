@@ -49,7 +49,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ message: $json.message, customerName: $json.customerName }) }}",
+        "jsonBody": "={{ JSON.stringify({ message: $json.message, customerName: $json.customerName, conversationId: $json.conversationId, accountId: $json.accountId, messageId: $json.messageId }) }}",
         "options": {
           "timeout": 30000
         }

@@ -1,8 +1,7 @@
 import { apiRequest } from './apiClient';
 
 export interface PublicRuntimeConfig {
-  turnstileEnabled: boolean;
-  turnstileSiteKey: string;
+  antiBotEnabled: boolean;
   cloudinaryEnabled: boolean;
   cloudinaryCloudName: string;
   chatwootEnabled: boolean;
@@ -12,11 +11,7 @@ export interface PublicRuntimeConfig {
 }
 
 const DEFAULT_RUNTIME_CONFIG: PublicRuntimeConfig = {
-  turnstileEnabled: false,
-  turnstileSiteKey:
-    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_TURNSTILE_SITE_KEY
-      ? String((import.meta as any).env.VITE_TURNSTILE_SITE_KEY).trim()
-      : '',
+  antiBotEnabled: true,
   cloudinaryEnabled: false,
   cloudinaryCloudName:
     typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME
@@ -46,7 +41,6 @@ export async function getPublicRuntimeConfig(): Promise<PublicRuntimeConfig> {
       _cachedConfig = {
         ...DEFAULT_RUNTIME_CONFIG,
         ...cfg,
-        turnstileSiteKey: cfg?.turnstileSiteKey || DEFAULT_RUNTIME_CONFIG.turnstileSiteKey,
         cloudinaryCloudName: cfg?.cloudinaryCloudName || DEFAULT_RUNTIME_CONFIG.cloudinaryCloudName,
         chatwootBaseUrl: cfg?.chatwootBaseUrl || DEFAULT_RUNTIME_CONFIG.chatwootBaseUrl,
         chatwootWebsiteToken: cfg?.chatwootWebsiteToken || DEFAULT_RUNTIME_CONFIG.chatwootWebsiteToken,

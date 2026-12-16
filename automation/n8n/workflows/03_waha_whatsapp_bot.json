@@ -23,7 +23,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json.body || $input.first().json || {};\n\nif (raw.event && raw.event !== 'message') {\n  return [];\n}\n\nconst payload = raw.payload || {};\nconst info = payload._data?.Info || {};\nconst msg = payload._data?.Message || {};\n\nconst isFromMe = payload.fromMe === true || info.IsFromMe === true;\nif (isFromMe) {\n  return [];\n}\n\nconst rawFrom = String(payload.from || info.Chat || '').trim();\nif (\n  !rawFrom ||\n  rawFrom === 'status@broadcast' ||\n  rawFrom.endsWith('@g.us') ||\n  rawFrom.endsWith('@broadcast') ||\n  rawFrom.endsWith('@newsletter')\n) {\n  return [];\n}\n\nconst bodyText = String(\n  payload.body ||\n  msg.conversation ||\n  msg.extendedTextMessage?.text ||\n  msg.imageMessage?.caption ||\n  msg.videoMessage?.caption ||\n  ''\n).trim();\n\nif (!bodyText) {\n  return [];\n}\n\n// Deduplicate duplicate WAHA webhooks by message ID\nconst messageId = String(payload.id || info.ID || '').trim();\nif (messageId) {\n  const staticData = $getWorkflowStaticData('global');\n  if (!staticData.seenWahaIds || typeof staticData.seenWahaIds !== 'object') {\n    staticData.seenWahaIds = {};\n  }\n  const now = Date.now();\n  const ttlMs = 10 * 60 * 1000;\n  for (const [k, ts] of Object.entries(staticData.seenWahaIds)) {\n    if (now - Number(ts) > ttlMs) delete staticData.seenWahaIds[k];\n  }\n  if (staticData.seenWahaIds[messageId]) {\n    return [];\n  }\n  staticData.seenWahaIds[messageId] = now;\n  const keys = Object.keys(staticData.seenWahaIds);\n  if (keys.length > 200) {\n    delete staticData.seenWahaIds[keys[0]];\n  }\n}\n\nlet chatId = rawFrom;\nlet digitsSource = rawFrom;\nif (rawFrom.endsWith('@lid')) {\n  const senderAlt = String(info.SenderAlt || '').trim();\n  if (senderAlt && (senderAlt.endsWith('@s.whatsapp.net') || senderAlt.endsWith('@c.us'))) {\n    digitsSource = senderAlt;\n    chatId = senderAlt.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n  }\n} else if (rawFrom.endsWith('@s.whatsapp.net')) {\n  chatId = rawFrom.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n}\n\nlet digits = digitsSource.split('@')[0].replace(/\\D/g, '');\nif (rawFrom.endsWith('@lid') && chatId.endsWith('@lid')) {\n  digits = '';\n}\nconst customerPhone = digits.startsWith('92') && digits.length === 12 ? '0' + digits.slice(2) : digits;\nconst customerName = String(\n  info.PushName ||\n  payload._data?.pushName ||\n  payload._data?.notifyName ||\n  'WhatsApp Customer'\n).trim();\n\n// Match explicit #<code>, order number/id/code <code>, or order/track <alphanumeric-with-digit>\n// Never matches plain words like status, delivery, or payment.\nconst orderMatch = bodyText.match(\n  /(?:\\border\\s*(?:number|no\\.?|id|code)\\s*[:#-]?\\s*#?|\\border\\s*#|\\btrack\\s*#|#)\\s*([A-Z0-9-]{6,36})\\b|\\b(?:order|track)\\s+(?=[A-Z0-9-]*\\d)([A-Z0-9-]{6,36})\\b/i\n);\nconst orderCode = orderMatch ? String(orderMatch[1] || orderMatch[2] || '').trim().toUpperCase() : '';\nconst isOrderLookup = Boolean(orderCode && customerPhone);\n\nreturn [{\n  json: {\n    messageId,\n    session: String(raw.session || 'default'),\n    chatId,\n    customerName,\n    customerPhone,\n    message: bodyText,\n    orderCode,\n    isOrderLookup,\n  },\n}];"
+        "jsCode": "const raw = $input.first().json.body || $input.first().json || {};\n\nif (raw.event && raw.event !== 'message') {\n  return [];\n}\n\nconst payload = raw.payload || {};\nconst info = payload._data?.Info || {};\nconst msg = payload._data?.Message || {};\n\nconst isFromMe = payload.fromMe === true || info.IsFromMe === true;\nif (isFromMe) {\n  return [];\n}\n\nconst rawFrom = String(payload.from || info.Chat || '').trim();\nif (\n  !rawFrom ||\n  rawFrom === 'status@broadcast' ||\n  rawFrom.endsWith('@g.us') ||\n  rawFrom.endsWith('@broadcast') ||\n  rawFrom.endsWith('@newsletter')\n) {\n  return [];\n}\n\nconst bodyText = String(\n  payload.body ||\n  msg.conversation ||\n  msg.extendedTextMessage?.text ||\n  msg.imageMessage?.caption ||\n  msg.videoMessage?.caption ||\n  ''\n).trim();\n\nif (!bodyText) {\n  return [];\n}\n\nconst messageId = String(payload.id || info.ID || '').trim();\n\nlet chatId = rawFrom;\nlet digitsSource = rawFrom;\nif (rawFrom.endsWith('@lid')) {\n  const senderAlt = String(info.SenderAlt || '').trim();\n  if (senderAlt && (senderAlt.endsWith('@s.whatsapp.net') || senderAlt.endsWith('@c.us'))) {\n    digitsSource = senderAlt;\n    chatId = senderAlt.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n  }\n} else if (rawFrom.endsWith('@s.whatsapp.net')) {\n  chatId = rawFrom.replace(/@s\\.whatsapp\\.net$/, '@c.us');\n}\n\nlet digits = digitsSource.split('@')[0].replace(/\\D/g, '');\nif (rawFrom.endsWith('@lid') && chatId.endsWith('@lid')) {\n  digits = '';\n}\nconst customerPhone = digits.startsWith('92') && digits.length === 12 ? '0' + digits.slice(2) : digits;\nconst customerName = String(\n  info.PushName ||\n  payload._data?.pushName ||\n  payload._data?.notifyName ||\n  'WhatsApp Customer'\n).trim();\n\n// Deterministic deduplication key: prefer unique WhatsApp message ID\nconst dedupKey = messageId || String(raw.id || '').trim() || `${chatId}:${bodyText.slice(0, 120)}`;\n\n// Match explicit #<code>, order number/id/code <code>, or order/track <alphanumeric-with-digit>\n// Never matches plain words like status, delivery, or payment.\nconst orderMatch = bodyText.match(\n  /(?:\\border\\s*(?:number|no\\.?|id|code)\\s*[:#-]?\\s*#?|\\border\\s*#|\\btrack\\s*#|#)\\s*([A-Z0-9-]{6,36})\\b|\\b(?:order|track)\\s+(?=[A-Z0-9-]*\\d)([A-Z0-9-]{6,36})\\b/i\n);\nconst orderCode = orderMatch ? String(orderMatch[1] || orderMatch[2] || '').trim().toUpperCase() : '';\nconst isOrderLookup = Boolean(orderCode && customerPhone);\n\nreturn [{\n  json: {\n    messageId,\n    dedupKey,\n    session: String(raw.session || 'default'),\n    chatId,\n    customerName,\n    customerPhone,\n    message: bodyText,\n    orderCode,\n    isOrderLookup,\n  },\n}];"
       },
       "id": "4f674670-5f8e-428b-a3dd-099b31742788",
       "name": "Normalize WAHA GOWS Message",
@@ -31,6 +31,42 @@
       "typeVersion": 2,
       "position": [
         -360,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH cleanup AS (\n  DELETE FROM amir_runtime.waha_message_dedup\n  WHERE created_at < now() - interval '10 minutes'\n),\nins AS (\n  INSERT INTO amir_runtime.waha_message_dedup (message_id)\n  VALUES ($1)\n  ON CONFLICT (message_id) DO NOTHING\n  RETURNING message_id\n)\nSELECT COUNT(*)::int AS claimed FROM ins;",
+        "options": {
+          "queryReplacement": "={{ [$json.dedupKey] }}"
+        }
+      },
+      "id": "b7c54e88-237f-4a7d-9b34-1f92a34d8e11",
+      "name": "Claim Message ID Atomically",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -240,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "amirLocalPgDedup01",
+          "name": "Amir Local Postgres (Env)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const claim = $input.first()?.json || {};\nif (Number(claim.claimed) !== 1) {\n  return [];\n}\nreturn [{ json: $('Normalize WAHA GOWS Message').first().json }];"
+      },
+      "id": "f4c9031b-77e1-49a4-a312-90c18e6b4f22",
+      "name": "Filter Claimed Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
         60
       ]
     },
@@ -286,6 +322,28 @@
       ]
     },
     "Normalize WAHA GOWS Message": {
+      "main": [
+        [
+          {
+            "node": "Claim Message ID Atomically",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Message ID Atomically": {
+      "main": [
+        [
+          {
+            "node": "Filter Claimed Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Claimed Message": {
       "main": [
         [
           {

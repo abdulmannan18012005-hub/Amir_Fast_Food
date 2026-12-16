@@ -1,7 +1,7 @@
 # Environment Variables Reference
 
 Variables are strictly separated between **Vercel (Public Frontend SPA)** and **Railway Free (Private Express Backend)**.
-Never copy server secrets (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `ADMIN_PIN`, `ADMIN_SESSION_SECRET`, `GMAIL_*`, `CLOUDINARY_API_SECRET`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, `PRIVATE_VAPID_KEY`, `OUTBOX_SECRET`) into Vercel or any `VITE_` variable.
+Never copy server secrets (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `ADMIN_PIN`, `ADMIN_SESSION_SECRET`, `GMAIL_*`, `CLOUDINARY_API_SECRET`, `PRIVATE_VAPID_KEY`, `OUTBOX_SECRET`) into Vercel or any `VITE_` variable.
 
 ## 1. Vercel (Frontend SPA)
 
@@ -9,7 +9,6 @@ Never copy server secrets (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `ADMIN
 VITE_API_BASE_URL=https://YOUR_RAILWAY_BACKEND.up.railway.app
 VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
 VITE_SUPABASE_ANON_KEY=ey...
-VITE_TURNSTILE_SITE_KEY=
 VITE_CLOUDINARY_CLOUD_NAME=
 VITE_CHATWOOT_BASE_URL=
 VITE_CHATWOOT_WEBSITE_TOKEN=
@@ -52,18 +51,16 @@ BREVO_API_KEY=
 BREVO_SENDER_EMAIL=amirfastfood0001@gmail.com
 BREVO_SENDER_NAME=Amir Fast Food
 
-# Security: Cloudflare Turnstile
-CLOUDFLARE_TURNSTILE_SITE_KEY=
-CLOUDFLARE_TURNSTILE_SECRET_KEY=
-
 # Web Push VAPID
 VAPID_PUBLIC_KEY=
 VAPID_PRIVATE_KEY=
 VAPID_SUBJECT=mailto:amirfastfood0001@gmail.com
 
-# Local Automation Bridge (Outbox / n8n / Chatwoot)
+# Automation Bridge (Outbox / n8n / Chatwoot on Oracle Cloud VPS)
 OUTBOX_SECRET=GENERATE_64_HEX_CHARS
 CHATWOOT_WEBHOOK_SECRET=
-CHATWOOT_PUBLIC_URL=
-CHATWOOT_WEBSITE_TOKEN=
+CHATWOOT_API_BASE_URL=https://<ORACLE_RESERVED_PUBLIC_IP>
+CHATWOOT_API_ACCESS_TOKEN=
+CHATWOOT_ACCOUNT_ID=1
+CHATWOOT_INBOX_ID=2
 ```

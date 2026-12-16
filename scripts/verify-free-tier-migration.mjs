@@ -4,7 +4,7 @@
  *   - Client bundle secret-leak & static SPA audit
  *   - n8n & Docker secret hygiene audit
  *   - Express backend HTTP server health, live Supabase menu/layout/hours, CORS, CSRF, Admin Auth, Outbox Auth
- *   - Turnstile challenge verification (mocked siteverify)
+ *   - Native self-hosted anti-bot protection (honeypot + origin allowlist + distributed rate limiting)
  *   - Cloudinary signed upload & authenticated refund proof signing
  *   - Gmail REST API RFC 2822 MIME encoding & Brevo HTTPS fallback
  *   - Gemini 3.1 Flash-Lite (gemini-3.1-flash-lite) + 50 concurrent AmirBot isolation & latency/memory check
@@ -40,7 +40,6 @@ const FORBIDDEN_IN_CLIENT = [
   'CLOUDINARY_API_SECRET',
   'GMAIL_REFRESH_TOKEN',
   'GMAIL_CLIENT_SECRET',
-  'CLOUDFLARE_TURNSTILE_SECRET_KEY',
   'PRIVATE_VAPID_KEY',
   'BREVO_API_KEY',
   'OUTBOX_SECRET',
@@ -175,7 +174,6 @@ console.log('[PASS] 4. Cloudinary signed direct upload + private authenticated r
 // ---------------------------------------------------------------------------
 process.env.OUTBOX_SECRET = process.env.OUTBOX_SECRET || 'test_outbox_secret_0123456789abcdef';
 const { createApp } = await importBackend('app.js');
-const { setTurnstileVerifierForTesting } = await importBackend('middleware/turnstile.js');
 const chatEngineMod = await importBackend('services/chatEngine.js');
 
 const app = createApp();
@@ -241,18 +239,15 @@ try {
   });
   assert.equal(csrfBlocked.status, 403);
 
-  // 5f. Turnstile enforcement check on /api/chat and /api/feedback
-  setTurnstileVerifierForTesting(async token => (token === 'valid-cf-token' ? { ok: true } : { ok: false, errorCodes: ['invalid-input-response'] }));
-  const turnstileFail = await fetch(`${baseUrl}/api/feedback`, {
+  // 5f. Native anti-bot enforcement check on /api/feedback (honeypot + untrusted Origin)
+  const honeypotFail = await fetch(`${baseUrl}/api/feedback`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ orderId: 'bad', rating: 5 }),
+    body: JSON.stringify({ orderId: 'bad', rating: 5, website: 'http://spam-bot.example' }),
   });
-  assert.equal(turnstileFail.status, 403);
-  const turnstileFailBody = await turnstileFail.json();
-  assert.equal(turnstileFailBody.code, 'turnstile_failed');
-
-  setTurnstileVerifierForTesting(null);
+  assert.equal(honeypotFail.status, 403);
+  const honeypotFailBody = await honeypotFail.json();
+  assert.equal(honeypotFailBody.code, 'bot_check_failed');
 
   // 5g. Integration Outbox Security check
   const noSecretOutbox = await fetch(`${baseUrl}/api/integrations/outbox/pending`);
@@ -265,7 +260,7 @@ try {
   const validOutboxJson = await validOutbox.json();
   assert.equal(validOutboxJson.success, true);
 
-  console.log(`[PASS] 5. Express HTTP API verified (Live Supabase items=${menuItems.length}, CORS, CSRF, Admin Auth, Turnstile, Outbox Auth)`);
+  console.log(`[PASS] 5. Express HTTP API verified (Live Supabase items=${menuItems.length}, CORS, CSRF, Admin Auth, Native Anti-Bot, Outbox Auth)`);
 
   // ---------------------------------------------------------------------------
   // 6. 50 Concurrent Users Load + Isolation Check on Gemini 3.1 Flash-Lite Engine

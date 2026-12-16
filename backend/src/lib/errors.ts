@@ -10,7 +10,7 @@ export type ErrorCode =
   | 'validation'
   | 'price_changed'
   | 'idempotency_conflict'
-  | 'turnstile_failed'
+  | 'bot_check_failed'
   | 'db_migration_needed';
 
 export class UserFacingError extends Error {
@@ -30,7 +30,7 @@ function defaultStatusForCode(code: ErrorCode): number {
     case 'auth':
     case 'unauthorized':
       return 401;
-    case 'turnstile_failed':
+    case 'bot_check_failed':
       return 403;
     case 'rate_limited':
     case 'device_limit_reached':

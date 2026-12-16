@@ -6,7 +6,6 @@ import {
   isChatwootApiConfigured,
   isCloudinaryConfigured,
   isGmailRestConfigured,
-  isTurnstileConfigured,
 } from '../config/env.js';
 import { UserFacingError, toSafeError } from '../lib/errors.js';
 import { calculateDeliveryFee, calculateDistanceKm } from '../lib/pricing.js';
@@ -23,7 +22,7 @@ import {
   SHOP_WHATSAPP,
 } from '../lib/shop.js';
 import { getClientIp } from '../middleware/auth.js';
-import { requireTurnstile } from '../middleware/turnstile.js';
+import { createAntiBotGuard } from '../middleware/antiBot.js';
 import { handleAmirBotChatRequest } from '../services/chatEngine.js';
 import { authorizeCustomerCancellationProof, cancelOrderCustomer, uploadCancellationProof } from '../services/cancellation.js';
 import { createSignedRefundProofUpload } from '../services/cloudinary.js';
@@ -44,6 +43,7 @@ import { createOrderService, getPublicOrdersService } from '../services/order.js
 import { getVapidPublicKey, subscribeCustomerPush } from '../services/push.js';
 import { getConfiguredShopHours, resolveEffectiveNow } from '../services/shopSettings.js';
 import {
+  clearCustomerSupportConversation,
   getCustomerSupportMessages,
   getCustomerSupportStatus,
   sendCustomerSupportMessage,
@@ -76,7 +76,7 @@ export function createPublicRouter(): Router {
         cloudinaryConfigured: isCloudinaryConfigured(),
         gmailRestConfigured: isGmailRestConfigured(),
         brevoFallbackConfigured: isBrevoConfigured(),
-        turnstileConfigured: isTurnstileConfigured(),
+        antiBotProtection: 'native-rate-limit-honeypot-origin',
         chatwootBridgeConfigured: isChatwootApiConfigured(),
       },
     });
@@ -271,7 +271,7 @@ export function createPublicRouter(): Router {
 
   router.post(
     '/api/chat',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'chat', maxRequests: 30, windowSeconds: 60 }),
     asyncRoute(async (req, res) => {
       const result = await handleAmirBotChatRequest(req.body || {}, { clientIp: getClientIp(req) });
       res.json(result);
@@ -280,7 +280,7 @@ export function createPublicRouter(): Router {
 
   router.post(
     '/api/orders',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'orders', maxRequests: 12, windowSeconds: 600 }),
     asyncRoute(async (req, res) => {
       const result = await createOrderService(req.body || {}, req, res);
       res.json(result);
@@ -297,7 +297,7 @@ export function createPublicRouter(): Router {
 
   router.post(
     '/api/cancellation/sign-upload',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'cancel_sign', maxRequests: 15, windowSeconds: 600 }),
     asyncRoute(async (req, res) => {
       const orderId = String(req.body?.orderId || '').trim();
       const cancellationToken = String(req.body?.cancellationToken || '').trim();
@@ -314,7 +314,7 @@ export function createPublicRouter(): Router {
 
   router.post(
     '/api/cancellation/upload-proof',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'cancel_upload', maxRequests: 15, windowSeconds: 600 }),
     asyncRoute(async (req, res) => {
       const result = await uploadCancellationProof({
         orderId: String(req.body?.orderId || ''),
@@ -331,7 +331,7 @@ export function createPublicRouter(): Router {
 
   router.post(
     '/api/cancellation/cancel',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'cancel_submit', maxRequests: 15, windowSeconds: 600 }),
     asyncRoute(async (req, res) => {
       const result = await cancelOrderCustomer({
         orderId: String(req.body?.orderId || ''),
@@ -346,7 +346,7 @@ export function createPublicRouter(): Router {
 
   router.post(
     '/api/feedback',
-    requireTurnstile,
+    createAntiBotGuard({ scope: 'feedback', maxRequests: 10, windowSeconds: 600 }),
     asyncRoute(async (req, res) => {
       const result = await submitFeedback(req.body || {}, getClientIp(req));
       res.json(result);
@@ -385,7 +385,7 @@ export function createPublicRouter(): Router {
     '/api/support/messages',
     asyncRoute(async (req, res) => {
       const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : '';
-      const result = await getCustomerSupportMessages(sessionId);
+      const result = await getCustomerSupportMessages(sessionId, getClientIp(req));
       res.status(result.serviceAvailable ? 200 : 503).json(result);
     })
   );
@@ -397,6 +397,17 @@ export function createPublicRouter(): Router {
         sessionId: String(req.body?.sessionId || ''),
         message: String(req.body?.message || ''),
         customerName: req.body?.customerName ? String(req.body.customerName) : undefined,
+        clientIp: getClientIp(req),
+      });
+      res.status(result.serviceAvailable ? 200 : 503).json(result);
+    })
+  );
+
+  router.post(
+    '/api/support/clear',
+    asyncRoute(async (req, res) => {
+      const result = await clearCustomerSupportConversation({
+        sessionId: String(req.body?.sessionId || ''),
         clientIp: getClientIp(req),
       });
       res.status(result.serviceAvailable ? 200 : 503).json(result);

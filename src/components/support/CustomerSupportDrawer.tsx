@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Headphones, Send, X, AlertCircle, RefreshCw, Phone } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Headphones, Send, X, AlertCircle, RefreshCw, Phone, Trash2, CheckCircle2 } from 'lucide-react';
 import {
+  clearSupportChatFn,
   getSupportMessagesFn,
   getSupportStatusFn,
   sendSupportMessageFn,
@@ -9,13 +10,15 @@ import {
 import { SHOP_PHONE_DISPLAY, SHOP_PHONE_LOCAL } from '../../lib/shop';
 
 const SESSION_KEY = 'amir_customer_support_session_id';
-const HISTORY_KEY = 'amir_customer_support_messages_v1';
+const HISTORY_KEY = 'amir_customer_support_messages_v2';
+const LEGACY_HISTORY_KEY = 'amir_customer_support_messages_v1';
+const SESSION_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 
 const WELCOME_MESSAGE: SupportChatMessage = {
   id: 'welcome',
   role: 'support',
   content: `Assalam-o-Alaikum! Welcome to Amir Fast Food Customer Support. Ask us about orders, payments, delivery, general questions, or any complaints and support issues. This is an automated support desk; for urgent direct assistance, please call ${SHOP_PHONE_LOCAL}.`,
-  createdAt: new Date().toISOString(),
+  createdAt: '2026-01-01T00:00:00.000Z',
 };
 
 const QUICK_TOPICS = [
@@ -28,35 +31,85 @@ const QUICK_TOPICS = [
 function getOrCreateSupportSessionId(): string {
   if (typeof window === 'undefined') return 'web-support-ssr';
   try {
-    const existing = window.sessionStorage.getItem(SESSION_KEY);
-    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
-      return existing;
+    const persistent = window.localStorage.getItem(SESSION_KEY);
+    if (persistent && SESSION_ID_RE.test(persistent)) {
+      return persistent;
+    }
+    // Migrate existing tab session ID into localStorage so refreshes & new sessions retain continuity
+    const legacy = window.sessionStorage.getItem(SESSION_KEY);
+    if (legacy && SESSION_ID_RE.test(legacy)) {
+      window.localStorage.setItem(SESSION_KEY, legacy);
+      return legacy;
     }
     const randomPart =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID().replace(/-/g, '')
         : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
     const nextId = `cs_${randomPart.slice(0, 28)}`;
-    window.sessionStorage.setItem(SESSION_KEY, nextId);
+    window.localStorage.setItem(SESSION_KEY, nextId);
     return nextId;
   } catch {
-    return `cs_${Date.now()}`;
+    try {
+      const existing = window.sessionStorage.getItem(SESSION_KEY);
+      if (existing && SESSION_ID_RE.test(existing)) return existing;
+      const fallback = `cs_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(SESSION_KEY, fallback);
+      return fallback;
+    } catch {
+      return `cs_${Date.now()}`;
+    }
   }
 }
 
-function loadStoredMessages(): SupportChatMessage[] {
+function loadStoredMessages(sessionId: string): SupportChatMessage[] {
   if (typeof window === 'undefined') return [WELCOME_MESSAGE];
   try {
-    const raw = window.sessionStorage.getItem(HISTORY_KEY);
-    if (!raw) return [WELCOME_MESSAGE];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        parsed.sessionId === sessionId &&
+        Array.isArray(parsed.messages) &&
+        parsed.messages.length > 0
+      ) {
+        return parsed.messages;
+      }
     }
+    // One-time migration from legacy sessionStorage key if present
+    const legacyRaw = window.sessionStorage.getItem(LEGACY_HISTORY_KEY);
+    if (legacyRaw) {
+      const parsedLegacy = JSON.parse(legacyRaw);
+      if (Array.isArray(parsedLegacy) && parsedLegacy.length > 0) {
+        return parsedLegacy;
+      }
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return [WELCOME_MESSAGE];
+}
+
+function saveStoredMessages(sessionId: string, messages: SupportChatMessage[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      HISTORY_KEY,
+      JSON.stringify({ sessionId, messages: messages.slice(-60) })
+    );
+  } catch {
+    /* ignore storage quota/privacy errors */
+  }
+}
+
+function clearStoredMessages(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(HISTORY_KEY);
+    window.sessionStorage.removeItem(LEGACY_HISTORY_KEY);
   } catch {
     /* ignore */
   }
-  return [WELCOME_MESSAGE];
 }
 
 export function CustomerSupportDrawer({
@@ -67,30 +120,47 @@ export function CustomerSupportDrawer({
   onClose: () => void;
 }) {
   const [sessionId] = useState<string>(() => getOrCreateSupportSessionId());
-  const [messages, setMessages] = useState<SupportChatMessage[]>(() => loadStoredMessages());
+  const [messages, setMessages] = useState<SupportChatMessage[]>(() => loadStoredMessages(sessionId));
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [serviceStatus, setServiceStatus] = useState<'checking' | 'available' | 'unavailable'>('checking');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const requestGenRef = useRef(0);
+  const pendingPollTimerRef = useRef<number | null>(null);
+
+  const hasConversationMessages = messages.some(m => m.id !== 'welcome');
+
+  const stopPendingReplyPoll = useCallback(() => {
+    if (pendingPollTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(pendingPollTimerRef.current);
+      pendingPollTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.sessionStorage.setItem(HISTORY_KEY, JSON.stringify(messages.slice(-50)));
-    } catch {
-      /* ignore */
-    }
-  }, [messages]);
+    saveStoredMessages(sessionId, messages);
+  }, [sessionId, messages]);
 
-  const checkAvailabilityAndSync = async () => {
+  useEffect(() => {
+    return () => {
+      stopPendingReplyPoll();
+    };
+  }, [stopPendingReplyPoll]);
+
+  const checkAvailabilityAndSync = useCallback(async () => {
+    const gen = ++requestGenRef.current;
     setServiceStatus('checking');
     setErrorMessage(null);
     try {
       const status = await getSupportStatusFn();
+      if (gen !== requestGenRef.current) return;
       if (!status?.available) {
         setServiceStatus('unavailable');
         return;
@@ -98,47 +168,94 @@ export function CustomerSupportDrawer({
       setServiceStatus('available');
       try {
         const synced = await getSupportMessagesFn(sessionId);
-        if (synced?.serviceAvailable && Array.isArray(synced.messages) && synced.messages.length > 0) {
-          setMessages([WELCOME_MESSAGE, ...synced.messages]);
+        if (gen !== requestGenRef.current) return;
+        if (synced?.serviceAvailable && synced.success && Array.isArray(synced.messages)) {
+          if (synced.messages.length > 0) {
+            setMessages([WELCOME_MESSAGE, ...synced.messages]);
+          } else {
+            // Conversation was resolved/cleared or has no messages yet
+            setMessages([WELCOME_MESSAGE]);
+          }
         }
       } catch {
-        // Keep local history if sync fails transiently
+        // Keep local cached history if transient sync fails
       }
     } catch {
+      if (gen !== requestGenRef.current) return;
       setServiceStatus('unavailable');
     }
-  };
+  }, [sessionId]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setConfirmClearOpen(false);
+      stopPendingReplyPoll();
+      return;
+    }
     void checkAvailabilityAndSync();
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 100);
     return () => window.clearTimeout(timer);
-  }, [isOpen]);
+  }, [isOpen, checkAvailabilityAndSync, stopPendingReplyPoll]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (confirmClearOpen) {
+          setConfirmClearOpen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, confirmClearOpen]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, sending, errorMessage, noticeMessage]);
+  }, [messages, sending, clearing, errorMessage, noticeMessage, successMessage, confirmClearOpen]);
+
+  const schedulePendingReplyPoll = useCallback(
+    (expectedGen: number, userMessageId: number, attempt: number) => {
+      if (attempt >= 10 || typeof window === 'undefined') return;
+      stopPendingReplyPoll();
+      pendingPollTimerRef.current = window.setTimeout(async () => {
+        if (expectedGen !== requestGenRef.current) return;
+        try {
+          const synced = await getSupportMessagesFn(sessionId);
+          if (expectedGen !== requestGenRef.current) return;
+          if (synced?.serviceAvailable && synced.success && Array.isArray(synced.messages) && synced.messages.length > 0) {
+            setMessages([WELCOME_MESSAGE, ...synced.messages]);
+            const hasNewerReply = synced.messages.some(
+              m => m.role === 'support' && Number(m.id) > userMessageId
+            );
+            if (hasNewerReply) {
+              setNoticeMessage(null);
+              return;
+            }
+          }
+        } catch {
+          // Ignore transient poll error and retry within bounded attempts
+        }
+        schedulePendingReplyPoll(expectedGen, userMessageId, attempt + 1);
+      }, 3000);
+    },
+    [sessionId, stopPendingReplyPoll]
+  );
 
   const handleSend = async (rawText?: string) => {
     const text = (rawText ?? input).trim();
-    if (!text || sending) return;
+    if (!text || sending || clearing) return;
 
+    stopPendingReplyPoll();
+    const gen = ++requestGenRef.current;
+    setConfirmClearOpen(false);
     setErrorMessage(null);
     setNoticeMessage(null);
+    setSuccessMessage(null);
     if (rawText === undefined) setInput('');
 
     const optimisticId = `local-${Date.now()}`;
@@ -156,8 +273,11 @@ export function CustomerSupportDrawer({
         sessionId,
         message: text,
       });
+      if (gen !== requestGenRef.current) return;
 
       if (!res.serviceAvailable) {
+        setMessages(prev => prev.filter(m => m.id !== optimisticId));
+        if (rawText === undefined) setInput(prev => prev || text);
         setServiceStatus('unavailable');
         setErrorMessage(
           res.error ||
@@ -181,10 +301,16 @@ export function CustomerSupportDrawer({
         ]);
       }
 
-      if (res.pendingReply && res.notice) {
-        setNoticeMessage(res.notice);
+      if (res.pendingReply) {
+        if (res.notice) setNoticeMessage(res.notice);
+        if (res.userMessageId) {
+          schedulePendingReplyPoll(gen, res.userMessageId, 0);
+        }
       }
     } catch (err: any) {
+      if (gen !== requestGenRef.current) return;
+      setMessages(prev => prev.filter(m => m.id !== optimisticId));
+      if (rawText === undefined) setInput(prev => prev || text);
       const msg =
         err?.message ||
         `Customer Support is temporarily unavailable. Please try again or call ${SHOP_PHONE_DISPLAY}.`;
@@ -193,7 +319,61 @@ export function CustomerSupportDrawer({
         setServiceStatus('unavailable');
       }
     } finally {
-      setSending(false);
+      if (gen === requestGenRef.current) {
+        setSending(false);
+      }
+    }
+  };
+
+  const handleConfirmClear = async () => {
+    if (clearing || sending) return;
+
+    if (!hasConversationMessages) {
+      setConfirmClearOpen(false);
+      setSuccessMessage('Your support chat is already empty.');
+      return;
+    }
+
+    stopPendingReplyPoll();
+    const gen = ++requestGenRef.current;
+    setClearing(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const res = await clearSupportChatFn(sessionId);
+      if (gen !== requestGenRef.current) return;
+
+      if (!res.serviceAvailable || !res.success) {
+        setConfirmClearOpen(false);
+        if (!res.serviceAvailable) setServiceStatus('unavailable');
+        setErrorMessage(
+          res.error ||
+            `Could not clear the support chat right now. Please try again or call ${SHOP_PHONE_DISPLAY}.`
+        );
+        return;
+      }
+
+      clearStoredMessages();
+      setMessages([WELCOME_MESSAGE]);
+      setConfirmClearOpen(false);
+      setServiceStatus('available');
+      setSuccessMessage(
+        res.message || 'Support chat cleared. You can start a new conversation anytime.'
+      );
+      inputRef.current?.focus();
+    } catch (err: any) {
+      if (gen !== requestGenRef.current) return;
+      setConfirmClearOpen(false);
+      setErrorMessage(
+        err?.message ||
+          `Could not clear the support chat right now. Please try again or call ${SHOP_PHONE_DISPLAY}.`
+      );
+    } finally {
+      if (gen === requestGenRef.current) {
+        setClearing(false);
+      }
     }
   };
 
@@ -211,10 +391,10 @@ export function CustomerSupportDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-support-heading"
-        className="relative flex flex-col w-full max-w-md h-full bg-card text-card-foreground border-l border-border shadow-2xl"
+        className="relative flex flex-col w-full max-w-md h-[100dvh] max-h-full bg-card text-card-foreground border-l border-border shadow-2xl"
       >
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-border bg-secondary/40">
+        <header className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border bg-secondary/40">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
               <Headphones className="h-5 w-5" aria-hidden="true" />
@@ -231,15 +411,64 @@ export function CustomerSupportDrawer({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Customer Support"
-            className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMessage(null);
+                setSuccessMessage(null);
+                setConfirmClearOpen(prev => !prev);
+              }}
+              disabled={!hasConversationMessages || sending || clearing}
+              title={hasConversationMessages ? 'Clear current support conversation' : 'No messages to clear'}
+              aria-label="Clear Chat"
+              className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl border border-border/70 bg-background/80 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Clear Chat</span>
+              <span className="sm:hidden">Clear</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Customer Support"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </header>
+
+        {/* Clear Chat Confirmation Bar */}
+        {confirmClearOpen && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm clear support chat"
+            className="mx-4 mt-3 p-3 rounded-xl border border-destructive/30 bg-destructive/5 text-xs space-y-2.5"
+          >
+            <p className="text-foreground leading-relaxed font-medium">
+              Clear this support conversation? Your account, orders, and unrelated records will not be affected.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => setConfirmClearOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground font-medium hover:bg-accent transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => void handleConfirmClear()}
+                className="px-3 py-1.5 rounded-lg bg-destructive text-destructive-foreground font-semibold hover:bg-destructive/90 transition-colors disabled:opacity-50"
+              >
+                {clearing ? 'Clearing...' : 'Confirm Clear'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Service Unavailable Banner */}
         {serviceStatus === 'unavailable' && (
@@ -297,13 +526,13 @@ export function CustomerSupportDrawer({
             );
           })}
 
-          {messages.length === 1 && serviceStatus !== 'unavailable' && (
+          {!hasConversationMessages && serviceStatus !== 'unavailable' && (
             <div className="pt-1 flex flex-wrap gap-2" aria-label="Quick support topics">
               {QUICK_TOPICS.map(topic => (
                 <button
                   key={topic}
                   type="button"
-                  disabled={sending}
+                  disabled={sending || clearing}
                   onClick={() => void handleSend(topic)}
                   className="text-xs px-3 py-1.5 rounded-full border border-border bg-background hover:bg-accent text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
                 >
@@ -323,6 +552,16 @@ export function CustomerSupportDrawer({
                 </span>
                 <span>Customer Support is replying...</span>
               </div>
+            </div>
+          )}
+
+          {successMessage && (
+            <div
+              role="status"
+              className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{successMessage}</span>
             </div>
           )}
 
@@ -363,14 +602,14 @@ export function CustomerSupportDrawer({
               value={input}
               onChange={e => setInput(e.target.value)}
               maxLength={1000}
-              disabled={sending}
+              disabled={sending || clearing}
               placeholder="Ask about orders, payments, delivery, or complaints..."
               aria-label="Customer Support message input"
               className="flex-1 h-10 px-3.5 rounded-xl border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={sending || clearing || !input.trim()}
               aria-label="Send Customer Support message"
               className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
             >

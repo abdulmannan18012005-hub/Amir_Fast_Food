@@ -10,6 +10,7 @@ export type ErrorCode =
   | 'validation'
   | 'price_changed'
   | 'idempotency_conflict'
+  | 'bot_check_failed'
   | 'db_migration_needed';
 
 export class UserFacingError extends Error {

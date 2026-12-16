@@ -21,7 +21,7 @@ export interface SubmitOrderResult {
 export async function submitOrder(
   draft: OrderDraft,
   cart: CartItem[],
-  options?: { expectedSubtotal?: number; turnstileToken?: string }
+  options?: { expectedSubtotal?: number }
 ): Promise<SubmitOrderResult> {
   if (!cart || cart.length === 0) {
     return { success: false, code: 'validation', error: 'Your cart is empty.' };
@@ -68,7 +68,6 @@ export async function submitOrder(
 
   try {
     const res = await createOrder({
-      turnstileToken: options?.turnstileToken,
       data: {
         website: honeypot,
         customerName: nameVal.normalized,

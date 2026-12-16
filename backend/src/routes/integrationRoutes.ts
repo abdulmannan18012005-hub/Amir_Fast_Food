@@ -5,6 +5,7 @@ import { normalizePhone } from '../lib/orderValidation.js';
 import { getSupabaseServer } from '../lib/supabase.js';
 import { timingSafeCompare } from '../middleware/auth.js';
 import { handleChatwootSupportReply } from '../services/chatEngine.js';
+import { getSupportConversationHistoryForAI } from '../services/customerSupport.js';
 import { ackOutboxEvent, listPendingOutboxEvents } from '../services/outbox.js';
 
 const asyncRoute =
@@ -67,10 +68,25 @@ export function createIntegrationRouter(): Router {
   router.post(
     '/chatwoot-reply',
     asyncRoute(async (req, res) => {
+      const message = String(req.body?.message || '');
+      const customerName = req.body?.customerName ? String(req.body.customerName) : undefined;
+      const providedHistory = Array.isArray(req.body?.history) ? req.body.history : [];
+
+      let conversationHistory = providedHistory;
+      if (conversationHistory.length === 0 && req.body?.conversationId !== undefined) {
+        const fetched = await getSupportConversationHistoryForAI({
+          conversationId: req.body?.conversationId,
+          accountId: req.body?.accountId,
+          excludeMessageId: req.body?.messageId,
+          currentMessage: message,
+        });
+        conversationHistory = fetched.history;
+      }
+
       const result = await handleChatwootSupportReply({
-        message: String(req.body?.message || ''),
-        conversationHistory: Array.isArray(req.body?.history) ? req.body.history : [],
-        customerName: req.body?.customerName ? String(req.body.customerName) : undefined,
+        message,
+        conversationHistory,
+        customerName,
       });
       res.json({ success: true, ...result });
     })

@@ -34,21 +34,21 @@ export function hashSessionToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+function normalizeIp(raw: string | undefined): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return 'unknown';
+  // Normalize IPv4-mapped IPv6 addresses (e.g., ::ffff:203.0.113.10 -> 203.0.113.10)
+  return trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed;
+}
+
+/**
+ * Extracts client IP safely using Express's `req.ip` (governed by `app.set('trust proxy', 1)` in app.ts).
+ * Never trusts client-spoofable headers directly (`X-Forwarded-For` leftmost entry, `X-Real-IP`, etc.):
+ * behind Railway's single edge proxy, Express extracts the rightmost untrusted hop added by the proxy.
+ */
 export function getClientIp(req?: Request): string {
   if (!req) return 'unknown';
-  const cfConnectingIp = req.headers['cf-connecting-ip'];
-  if (typeof cfConnectingIp === 'string' && cfConnectingIp.trim()) {
-    return cfConnectingIp.trim();
-  }
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
-  const realIp = req.headers['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim();
-  }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  return normalizeIp(req.ip || req.socket?.remoteAddress);
 }
 
 export function extractBearerToken(req?: Request): string | undefined {

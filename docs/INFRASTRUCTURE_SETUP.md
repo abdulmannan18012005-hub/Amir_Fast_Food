@@ -26,9 +26,9 @@ All services below use **$0 free plans with zero credit card upgrades**.
    - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.1-flash-lite`
    - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
    - `GMAIL_USER`, `GMAIL_SENDER_NAME`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`
-   - `CLOUDFLARE_TURNSTILE_SITE_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`
    - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
-   - `OUTBOX_SECRET` (64 random hex chars matching `infra/local-stack/.env.docker`)
+   - `OUTBOX_SECRET` (64 random hex chars matching `infra/oracle-prod/.env.oracle`)
+   - `CHATWOOT_API_BASE_URL=https://<ORACLE_RESERVED_PUBLIC_IP>`, `CHATWOOT_API_ACCESS_TOKEN`, `CHATWOOT_ACCOUNT_ID=1`, `CHATWOOT_INBOX_ID=2`
 4. Generate a Railway public domain (`https://<service>.up.railway.app`) and verify `GET /health` returns `{ ok: true }`.
 
 ---
@@ -39,7 +39,7 @@ All services below use **$0 free plans with zero credit card upgrades**.
 2. In **Vercel -> Project Settings -> Environment Variables**, add ONLY public `VITE_` variables:
    - `VITE_API_BASE_URL=https://<your-railway-domain>.up.railway.app`
    - `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` (used for live order Realtime tracking subscriptions)
-   - Optional: `VITE_TURNSTILE_SITE_KEY`, `VITE_CLOUDINARY_CLOUD_NAME`
+   - Optional: `VITE_CLOUDINARY_CLOUD_NAME`
 3. Trigger a Vercel redeploy so `dist/` embeds `VITE_API_BASE_URL`.
 
 ---
@@ -75,7 +75,7 @@ Railway blocks outbound SMTP ports (465/587), so emails use HTTPS `https://gmail
 
 ## 6. Local Docker Ops Stack (Chatwoot CE, n8n, WAHA Core GOWS)
 
-Install **Docker Desktop for Windows** (WSL 2 backend) and **cloudflared** (`winget install Cloudflare.cloudflared`), then run from `infra/local-stack`:
+Install **Docker Desktop for Windows** (WSL 2 backend) for local development, then run from `infra/local-stack`:
 
 ```powershell
 Copy-Item .env.docker.example .env.docker
@@ -86,15 +86,11 @@ Copy-Item .env.docker.example .env.docker
 - **Chatwoot CE:** `http://127.0.0.1:3005` — create an Inbox (set `CHATWOOT_INBOX_ID` and `CHATWOOT_ACCOUNT_ID` in `.env.docker`), copy your Profile Access Token into `CHATWOOT_API_ACCESS_TOKEN`, copy `CHATWOOT_WEBSITE_TOKEN` if using the web widget, and add an Agent Bot webhook pointing to `http://n8n:5678/webhook/chatwoot-webhook`.
 - **n8n CE:** `http://127.0.0.1:5678` — import workflows from `automation/n8n/workflows/`, activate them, and verify `$env` variables in `.env.docker` (`RAILWAY_BACKEND_URL`, `OUTBOX_SECRET`, `WAHA_API_KEY`, `CHATWOOT_API_ACCESS_TOKEN`, `CHATWOOT_INBOX_ID`).
 - **WAHA Core (`GOWS`):** `http://127.0.0.1:3008` — runs `devlikeapro/waha:gows-2026.11.1` with `WHATSAPP_DEFAULT_ENGINE=GOWS` (Go `whatsmeow`, Linux AMD64, persistent `amir_waha_sessions` volume, and auto-configured incoming webhook `http://n8n:5678/webhook/waha-incoming`). Open the WAHA Dashboard (`http://127.0.0.1:3008/dashboard`) or request `GET http://127.0.0.1:3008/api/default/auth/qr` with `X-Api-Key` to scan the QR code once and link WhatsApp.
-- **Cloudflare Quick Tunnel (for widget access from HTTPS Vercel):**
-  ```powershell
-  .\infra\local-stack\scripts\quick-tunnel.ps1
-  ```
-  *(Note: Quick Tunnel URLs change on restart; set `CHATWOOT_PUBLIC_URL` + `CHATWOOT_WEBSITE_TOKEN` on Railway only while tunnel is active, or attach a free custom domain via Named Tunnel.)*
+- **Production Hosting (Oracle Cloud Always Free ARM64):** See [`infra/oracle-prod/DEPLOYMENT_GUIDE.md`](../infra/oracle-prod/DEPLOYMENT_GUIDE.md) for permanent 24/7 deployment with direct Reserved Public IPv4 + Let's Encrypt IP-address HTTPS via Caddy + `acme.sh` (no domain or tunnel required).
 
 ---
 
 ## 7. Security Safeguards
 
-- **Never** expose `postgres`, `redis`, `n8n` editor (`5678`), or `waha` dashboard (`3008`) publicly through Cloudflare Tunnel — only route Chatwoot (`3005`) if needed.
-- **Cloudflare Turnstile:** Create a free Turnstile widget for `amir-fast-food.vercel.app` and `localhost`, then set `CLOUDFLARE_TURNSTILE_SITE_KEY` & `CLOUDFLARE_TURNSTILE_SECRET_KEY` on Railway (+ `VITE_TURNSTILE_SITE_KEY` on Vercel).
+- **Never** expose `postgres`, `redis`, `n8n` editor (`5678`), or `waha` dashboard (`3008`) publicly — bind them strictly to `127.0.0.1` (SSH tunnel for admin access only) and expose ONLY Chatwoot over Caddy HTTPS (`443`).
+- **Native Anti-Bot Protection:** All public mutating routes (`/api/orders`, `/api/chat`, `/api/feedback`, `/api/cancellation/*`, `/api/admin/auth/login`) are protected by server-side honeypot checks, strict Origin/Referer allowlist enforcement, and distributed Supabase IP rate limiting.

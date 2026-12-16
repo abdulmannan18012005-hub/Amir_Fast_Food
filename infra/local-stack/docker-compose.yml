@@ -183,18 +183,7 @@ services:
       - amir_waha_sessions:/app/.sessions
     networks:
       - amir_internal
-    mem_limit: 512m
-
-  cloudflared:
-    image: cloudflare/cloudflared:2024.11.1
-    container_name: amir-cloudflared
-    profiles: ["tunnel"]
-    restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARED_TUNNEL_TOKEN}"]
-    networks:
-      - amir_internal
-    depends_on:
-      - chatwoot-web
+    mem_limit: 1g
 
 volumes:
   amir_pg_data:

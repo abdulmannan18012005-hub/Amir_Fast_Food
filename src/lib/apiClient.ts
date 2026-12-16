@@ -29,14 +29,12 @@ export function buildApiUrl(path: string): string {
 
 export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
-  turnstileToken?: string;
 }
 
 export async function apiRequest<T = any>(path: string, options: ApiFetchOptions = {}): Promise<T> {
-  const { body, headers, turnstileToken, ...rest } = options;
+  const { body, headers, ...rest } = options;
   const finalHeaders: Record<string, string> = {
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    ...(turnstileToken ? { 'X-Turnstile-Token': turnstileToken } : {}),
     ...(headers as Record<string, string> | undefined),
   };
 

@@ -9,8 +9,8 @@ A decoupled, zero-cost-tier food ordering & kitchen operations platform for Amir
 - **AI Chatbot**: **Google Gemini 3.1 Flash-Lite** (`gemini-3.1-flash-lite` via `@google/genai`) powering AmirBot & Chatwoot/WAHA support replies
 - **Media Storage**: **Cloudinary Free** (signed direct uploads + private `authenticated` refund proofs) with Supabase Storage fallback
 - **Email**: **Gmail REST API** (OAuth2 `gmail.send`) with conditional **Brevo HTTPS** fallback
-- **Bot Protection & Edge**: **Cloudflare Turnstile** + Cloudflare Tunnel
-- **Local Ops Automation**: Docker Compose (`infra/local-stack/`) running **Chatwoot CE**, **n8n CE**, and **WAHA Core**
+- **Bot Protection & Edge**: Native server-side anti-bot middleware (honeypot + strict Origin/Referer allowlist + Supabase distributed IP rate limiting) + Oracle VPS Caddy HTTPS reverse proxy
+- **Ops Automation Stack**: Docker Compose (`infra/oracle-prod/` for Oracle Cloud Always Free ARM64; `infra/local-stack/` for local dev) running **Chatwoot CE**, **n8n CE**, and **WAHA Core**
 
 ## Local Development
 

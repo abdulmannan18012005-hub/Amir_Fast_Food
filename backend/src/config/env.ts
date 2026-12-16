@@ -96,12 +96,6 @@ export const env = {
   get brevoSenderName(): string {
     return clean(process.env.BREVO_SENDER_NAME) || this.gmailSenderName;
   },
-  get turnstileSiteKey(): string {
-    return clean(process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || process.env.VITE_TURNSTILE_SITE_KEY);
-  },
-  get turnstileSecretKey(): string {
-    return clean(process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY);
-  },
   get vapidPublicKey(): string {
     return clean(process.env.VAPID_PUBLIC_KEY || process.env.PUBLIC_VAPID_KEY);
   },
@@ -169,14 +163,9 @@ export function isBrevoConfigured(): boolean {
   return Boolean(env.brevoApiKey && env.brevoSenderEmail);
 }
 
-export function isTurnstileConfigured(): boolean {
-  return Boolean(env.turnstileSecretKey);
-}
-
 export function getPublicRuntimeConfig() {
   return {
-    turnstileEnabled: Boolean(env.turnstileSiteKey && env.turnstileSecretKey),
-    turnstileSiteKey: env.turnstileSecretKey ? env.turnstileSiteKey : '',
+    antiBotEnabled: true,
     cloudinaryEnabled: isCloudinaryConfigured(),
     cloudinaryCloudName: isCloudinaryConfigured() ? env.cloudinaryCloudName : '',
     chatwootEnabled: Boolean(env.chatwootBaseUrl && env.chatwootWebsiteToken),

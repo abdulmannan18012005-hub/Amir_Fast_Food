@@ -29,7 +29,6 @@ export function createCorsMiddleware(): RequestHandler {
       'Content-Type',
       'Authorization',
       'X-Requested-With',
-      'X-Turnstile-Token',
       'X-Webhook-Signature',
       'X-Outbox-Secret',
     ],

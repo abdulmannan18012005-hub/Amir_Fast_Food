@@ -4,11 +4,10 @@ import type { LayoutPageKey, SiteLayoutConfig } from './layoutContent';
 import type { ShopOperatingHours, ShopStatus } from './shop';
 
 // --- Auth & Admin Session ---
-export const loginAdminFn = ({ data }: { data: { pin: string; turnstileToken?: string } }) =>
+export const loginAdminFn = ({ data }: { data: { pin: string } }) =>
   apiRequest<{ success: boolean; blocked?: boolean; expiresAt?: string; error?: string }>('/api/admin/auth/login', {
     method: 'POST',
     body: { pin: data.pin },
-    turnstileToken: data.turnstileToken,
   });
 
 export const validateAdminSessionFn = (opts?: { data?: { token?: string } }) =>
@@ -163,15 +162,14 @@ export const quoteDeliveryFn = ({ data }: { data: { lat?: number | null; lng?: n
   }>('/api/pricing/quote-delivery', { method: 'POST', body: data });
 
 // --- AmirBot Chat ---
-export const chatWithAmirBot = ({ data, turnstileToken }: { data: any; turnstileToken?: string }) =>
+export const chatWithAmirBot = ({ data }: { data: any }) =>
   apiRequest<{ reply: string; actions: any[]; escalated?: boolean }>('/api/chat', {
     method: 'POST',
     body: data,
-    turnstileToken,
   });
 
 // --- Orders & Kitchen ---
-export const createOrder = ({ data, turnstileToken }: { data: any; turnstileToken?: string }) =>
+export const createOrder = ({ data }: { data: any }) =>
   apiRequest<{
     success: boolean;
     orderId?: string;
@@ -180,7 +178,7 @@ export const createOrder = ({ data, turnstileToken }: { data: any; turnstileToke
     code?: string;
     currentSubtotal?: number;
     error?: string;
-  }>('/api/orders', { method: 'POST', body: data, turnstileToken });
+  }>('/api/orders', { method: 'POST', body: data });
 
 export const getPublicOrders = ({ data }: { data: { orderIds: string[]; tokens?: Record<string, string>; trackingToken?: string } }) =>
   apiRequest<any[]>('/api/orders/public', { method: 'POST', body: data });
@@ -202,26 +200,23 @@ export const updateOrderStatus = ({ data }: { data: any }) =>
 
 // --- Cancellations & Refunds ---
 export const signCancellationProofUploadFn = (
-  data: { orderId: string; cancellationToken: string; mimeType: string; fileSizeBytes: number; fileName?: string },
-  turnstileToken?: string
+  data: { orderId: string; cancellationToken: string; mimeType: string; fileSizeBytes: number; fileName?: string }
 ) =>
   apiRequest<{ success: boolean } & SignedCloudinaryPayload>('/api/cancellation/sign-upload', {
     method: 'POST',
     body: data,
-    turnstileToken,
   });
 
-export const uploadCancellationProofFn = ({ data, turnstileToken }: { data: any; turnstileToken?: string }) =>
+export const uploadCancellationProofFn = ({ data }: { data: any }) =>
   apiRequest<{ success: boolean; proofPath?: string; error?: string }>('/api/cancellation/upload-proof', {
     method: 'POST',
     body: data,
-    turnstileToken,
   });
 
-export const cancelOrderCustomerFn = ({ data, turnstileToken }: { data: any; turnstileToken?: string }) =>
+export const cancelOrderCustomerFn = ({ data }: { data: any }) =>
   apiRequest<{ success: boolean; alreadyCanceled?: boolean; refundStatus?: string; message?: string; error?: string }>(
     '/api/cancellation/cancel',
-    { method: 'POST', body: data, turnstileToken }
+    { method: 'POST', body: data }
   );
 
 export const listCancellationsAdminFn = ({ data }: { data: any }) =>
@@ -328,11 +323,10 @@ export interface AdminFeedbackOrderDetails {
   } | null;
 }
 
-export const submitFeedbackFn = ({ data, turnstileToken }: { data: { orderId: string; rating: number; chips: string[]; comment?: string }; turnstileToken?: string }) =>
+export const submitFeedbackFn = ({ data }: { data: { orderId: string; rating: number; chips: string[]; comment?: string } }) =>
   apiRequest<{ success: boolean; error?: string; feedback?: FeedbackData; pendingMigration?: boolean }>('/api/feedback', {
     method: 'POST',
     body: data,
-    turnstileToken,
   });
 
 export const getFeedbackForOrderFn = ({ data }: { data: { orderId: string } }) =>
@@ -377,6 +371,16 @@ export interface SupportMessageResponse {
   error?: string;
 }
 
+export interface ClearSupportChatResponse {
+  success: boolean;
+  serviceAvailable: boolean;
+  cleared: boolean;
+  alreadyEmpty?: boolean;
+  clearedConversationIds?: number[];
+  message?: string;
+  error?: string;
+}
+
 export const getSupportStatusFn = () =>
   apiRequest<{ available: boolean; phone: string }>('/api/support/status');
 
@@ -393,6 +397,12 @@ export const sendSupportMessageFn = (data: {
   apiRequest<SupportMessageResponse>('/api/support/message', {
     method: 'POST',
     body: data,
+  });
+
+export const clearSupportChatFn = (sessionId: string) =>
+  apiRequest<ClearSupportChatResponse>('/api/support/clear', {
+    method: 'POST',
+    body: { sessionId },
   });
 
 export { buildApiUrl, getApiBaseUrl };
