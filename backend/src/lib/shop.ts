@@ -1,4 +1,5 @@
 export const SHOP_NAME = 'Amir Fast Food';
+export const SHOP_WEBSITE_URL = 'https://amir-fast-food.vercel.app/';
 export const SHOP_ADDRESS = 'Post Office Mansoora, Anwar Market, Peco Road, Kakazai, Lahore, 54000';
 export const SHOP_LAT = 31.499767;
 export const SHOP_LNG = 74.259939;
