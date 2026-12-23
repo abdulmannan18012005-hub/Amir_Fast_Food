@@ -5,6 +5,8 @@ import { getPublishedLayoutFn } from '../lib/backendApi';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_MAP_DESTINATION_URL, DEFAULT_SITE_LAYOUT, sanitizeMapUrl } from '../lib/layoutContent';
 import { StorefrontLink } from '../components/navigation/StorefrontLink';
+import { useShopStatus } from '../hooks/useShopStatus';
+import { MapPin, Clock, Phone, ExternalLink, ArrowRight, Navigation } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 
 export const Route = createFileRoute('/locations')({
@@ -20,6 +22,7 @@ export const Route = createFileRoute('/locations')({
 
 function LocationsPage() {
   const loc = usePublishedLayout().locations;
+  const shopStatus = useShopStatus();
   const [mapMounted, setMapMounted] = useState(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -53,61 +56,94 @@ function LocationsPage() {
   const directionsUrl = sanitizeMapUrl(loc.mapDestinationUrl, DEFAULT_MAP_DESTINATION_URL);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 w-full">
-      <div className="text-center mb-12">
-        <h1 className="text-4xl md:text-5xl font-extrabold text-foreground tracking-tight">{loc.heading}</h1>
-        <p className="text-muted-foreground mt-4 text-lg">{loc.subheading}</p>
+    <div className="container py-10 sm:py-16 w-full min-w-0">
+      <div className="max-w-2xl mx-auto text-center mb-10 sm:mb-12 space-y-3">
+        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-primary">
+          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+          Visit or Order Delivery
+        </span>
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-foreground tracking-tight">
+          {loc.heading}
+        </h1>
+        <p className="text-muted-foreground text-base sm:text-lg">{loc.subheading}</p>
       </div>
 
-      <div className={`grid grid-cols-1 ${loc.showMap ? 'md:grid-cols-2' : ''} gap-12 items-center bg-card rounded-3xl p-8 border border-border shadow-2xl`}>
-        <div className="space-y-6">
-          <div>
-            <h2 className="text-3xl font-bold text-foreground">{loc.cardTitle}</h2>
-            <p className="text-primary font-semibold mt-2">{loc.deliverySubtitle}</p>
+      <div className={`grid grid-cols-1 ${loc.showMap ? 'lg:grid-cols-12' : ''} gap-8 lg:gap-10 items-stretch card-craft p-5 sm:p-8 lg:p-10 shadow-sm`}>
+        <div className={`${loc.showMap ? 'lg:col-span-5' : ''} flex flex-col justify-between space-y-6`}>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+                {loc.cardTitle}
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                  shopStatus.open
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+                    : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${shopStatus.open ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                {shopStatus.open ? 'Open Now' : `Opens ${shopStatus.opensAtLabel}`}
+              </span>
+            </div>
+            <p className="text-sm font-medium text-primary">{loc.deliverySubtitle}</p>
+
+            <div className="space-y-3.5 pt-2">
+              <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-secondary/60 border border-border/70">
+                <div className="h-9 w-9 rounded-xl bg-card border border-border flex items-center justify-center text-primary shrink-0">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{loc.addressLabel}</p>
+                  <p className="text-sm font-medium text-foreground mt-0.5 leading-relaxed">{loc.addressText}</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-secondary/60 border border-border/70">
+                <div className="h-9 w-9 rounded-xl bg-card border border-border flex items-center justify-center text-primary shrink-0">
+                  <Clock className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{loc.hoursLabel}</p>
+                  <p className="text-sm font-medium text-foreground mt-0.5">{shopStatus.hoursDisplay} (PKT)</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-secondary/60 border border-border/70">
+                <div className="h-9 w-9 rounded-xl bg-card border border-border flex items-center justify-center text-primary shrink-0">
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{loc.phoneLabel}</p>
+                  <a
+                    href={`tel:${loc.phoneText.replace(/[^\d+]/g, '')}`}
+                    className="price-num text-sm font-semibold text-foreground hover:text-primary transition-colors mt-0.5 inline-block"
+                  >
+                    {loc.phoneText}
+                  </a>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-4 text-muted-foreground">
-            <div className="flex items-start gap-4">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-primary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false"><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-              <div>
-                <p className="font-medium text-foreground">{loc.addressLabel}</p>
-                <p>{loc.addressText}</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-primary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              <div>
-                <p className="font-medium text-foreground">{loc.hoursLabel}</p>
-                <p>{loc.hoursText}</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-primary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false"><path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
-              <div>
-                <p className="font-medium text-foreground">{loc.phoneLabel}</p>
-                <a href={`tel:${loc.phoneText.replace(/[^\d+]/g, '')}`} className="hover:text-primary transition-colors">{loc.phoneText}</a>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-4 flex flex-wrap gap-4">
+          <div className="pt-2 flex flex-col sm:flex-row gap-3">
             <StorefrontLink
               href={loc.primaryCtaHref}
               fallback="/menu"
-              className="inline-block bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-3 px-8 rounded-full transition-all shadow-lg shadow-primary/30"
+              className="btn-craft-primary h-12 px-7 text-sm flex-1"
             >
-              {loc.primaryCtaLabel}
+              <span>{loc.primaryCtaLabel}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </StorefrontLink>
             {loc.showDirectionsButton && (
               <a
                 href={directionsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-block bg-accent hover:bg-accent/80 text-foreground font-bold py-3 px-8 rounded-full transition-all border border-border"
+                className="btn-craft-secondary h-12 px-6 text-sm flex-1"
               >
-                {loc.directionsLabel}
+                <Navigation className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>{loc.directionsLabel}</span>
               </a>
             )}
           </div>
@@ -116,17 +152,14 @@ function LocationsPage() {
         {loc.showMap && (
           <div
             ref={containerRef}
-            className="h-96 w-full rounded-2xl overflow-hidden border border-border shadow-inner bg-card flex flex-col items-center justify-center relative"
+            className="lg:col-span-7 h-80 sm:h-96 lg:h-auto lg:min-h-[420px] w-full rounded-2xl overflow-hidden border border-border bg-secondary flex flex-col items-center justify-center relative"
           >
             {(!mapMounted || !iframeLoaded) && (
-              <div className="absolute inset-0 bg-muted/40 animate-pulse flex flex-col items-center justify-center p-6 text-center z-10 pointer-events-none">
-                <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary mb-3">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
+              <div className="absolute inset-0 bg-secondary animate-pulse flex flex-col items-center justify-center p-6 text-center z-10 pointer-events-none">
+                <div className="h-12 w-12 rounded-2xl bg-card border border-border flex items-center justify-center text-primary mb-3 shadow-sm">
+                  <MapPin className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <span className="text-sm font-medium text-muted-foreground">Loading location map...</span>
+                <span className="text-sm font-medium text-muted-foreground">Loading interactive map...</span>
               </div>
             )}
 
@@ -151,9 +184,9 @@ function LocationsPage() {
                   href={directionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-background/95 hover:bg-background text-foreground text-xs font-bold py-1.5 px-3 rounded-lg shadow-md border border-border backdrop-blur-sm inline-flex items-center gap-1.5 transition-colors"
+                  className="bg-card/95 hover:bg-card text-foreground text-xs font-semibold py-2 px-3.5 rounded-xl shadow-md border border-border backdrop-blur-sm inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-primary" aria-hidden="true" focusable="false"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  <ExternalLink className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   {loc.mapOverlayButtonLabel}
                 </a>
               </div>

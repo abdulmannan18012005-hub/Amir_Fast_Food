@@ -11,10 +11,8 @@ export function CustomerInstallPrompt() {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // Don't show on admin routes
     if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) return;
 
-    // Check if already running as standalone PWA
     const isStandalone = typeof window !== 'undefined' && (
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true ||
@@ -22,20 +20,16 @@ export function CustomerInstallPrompt() {
     );
     if (isStandalone) return;
 
-    // Check snooze dismissal
     try {
       const dismissedUntil = Number(localStorage.getItem(DISMISS_KEY)) || 0;
       if (Date.now() < dismissedUntil) return;
     } catch {}
 
-    // Detect platform
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
     const isIos = /iphone|ipad|ipod/.test(ua);
     const isAndroid = /android/.test(ua);
-    const isMobile = isIos || isAndroid || /mobile/i.test(ua);
     setPlatform(isIos ? 'ios' : isAndroid ? 'android' : 'desktop');
 
-    // Listen for beforeinstallprompt (Android/Chromium)
     const handlePromptReady = () => {
       if ((window as any).__deferredPwaPrompt) {
         setHasPrompt(true);
@@ -46,7 +40,6 @@ export function CustomerInstallPrompt() {
     }
     window.addEventListener('pwaPromptReady', handlePromptReady);
 
-    // Show on first visit after hydration (small delay for page to load)
     const timer = setTimeout(() => {
       setIsOpen(true);
     }, 2500);
@@ -88,27 +81,25 @@ export function CustomerInstallPrompt() {
 
   return (
     <>
-      {/* Backdrop */}
-      <div 
-        className="fixed inset-0 bg-black/60 z-[75] animate-in fade-in duration-200"
+      <div
+        className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[75] animate-in fade-in duration-200"
         onClick={handleDismiss}
         aria-hidden="true"
       />
 
-      {/* Modal / Bottom Sheet */}
-      <div 
+      <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="install-title"
-        className="fixed inset-x-3 bottom-3 md:bottom-6 md:right-6 md:left-auto md:w-[400px] z-[80] bg-card text-card-foreground border border-border shadow-2xl rounded-3xl p-5 overflow-hidden animate-in slide-in-from-bottom duration-300 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+        className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:right-6 md:left-auto md:w-[390px] z-[80] bg-card text-card-foreground border border-border shadow-2xl rounded-2xl p-5 overflow-hidden animate-in slide-in-from-bottom duration-200"
       >
-        <div className="flex justify-between items-start mb-3">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground shadow-md shadow-primary/20 shrink-0">
-              <Smartphone size={24} />
+        <div className="flex justify-between items-start gap-3 mb-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-primary flex items-center justify-center text-primary-foreground shadow-sm shrink-0">
+              <Smartphone className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div>
-              <h2 id="install-title" className="font-bold text-base text-foreground leading-tight">
+            <div className="min-w-0">
+              <h2 id="install-title" className="font-display font-bold text-base text-foreground leading-tight">
                 Install Amir Fast Food
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -116,47 +107,48 @@ export function CustomerInstallPrompt() {
               </p>
             </div>
           </div>
-          <button 
+          <button
             ref={closeBtnRef}
+            type="button"
             onClick={handleDismiss}
             aria-label="Close install prompt"
-            className="p-1.5 text-muted-foreground hover:text-foreground rounded-full hover:bg-accent transition-colors"
+            className="p-1.5 text-muted-foreground hover:text-foreground rounded-xl hover:bg-secondary transition-colors shrink-0"
           >
-            <X size={18} />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {platform === 'ios' ? (
-          <div className="bg-accent/40 rounded-2xl p-3.5 border border-border/60 text-xs text-foreground space-y-2 mb-4">
+          <div className="bg-secondary/60 rounded-xl p-3.5 border border-border/70 text-xs text-foreground space-y-2 mb-4">
             <p className="font-semibold text-foreground">To add to your iPhone / iPad:</p>
             <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center text-[11px] shrink-0">1</span>
-              <span>Tap the <strong className="text-foreground">Share</strong> icon <Share className="inline w-3.5 h-3.5 text-primary mx-0.5" /> in Safari's bottom toolbar</span>
+              <span className="w-5 h-5 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center text-[11px] shrink-0">1</span>
+              <span>Tap the <strong>Share</strong> icon <Share className="inline w-3.5 h-3.5 text-primary mx-0.5" aria-hidden="true" /> in Safari&apos;s toolbar</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center text-[11px] shrink-0">2</span>
-              <span>Scroll down and select <strong className="text-foreground">Add to Home Screen</strong></span>
+              <span className="w-5 h-5 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center text-[11px] shrink-0">2</span>
+              <span>Select <strong>Add to Home Screen</strong></span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center text-[11px] shrink-0">3</span>
-              <span>Tap <strong className="text-foreground">Add</strong> in the top right</span>
+              <span className="w-5 h-5 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center text-[11px] shrink-0">3</span>
+              <span>Tap <strong>Add</strong> in the top right</span>
             </div>
           </div>
         ) : platform === 'android' && hasPrompt ? (
-          <div className="bg-accent/40 rounded-2xl p-3 border border-border/60 text-xs text-muted-foreground mb-4">
+          <div className="bg-secondary/60 rounded-xl p-3 border border-border/70 text-xs text-muted-foreground mb-4 leading-relaxed">
             Add Amir Fast Food to your home screen for quick 1-tap ordering and real-time order tracking.
           </div>
         ) : (
-          <div className="bg-accent/40 rounded-2xl p-3 border border-border/60 text-xs text-muted-foreground mb-4">
-            Tap your browser menu (<strong className="text-foreground">⋮</strong> or <strong className="text-foreground">⋯</strong>) and select <strong className="text-foreground">Add to Home screen</strong> or <strong className="text-foreground">Install App</strong>.
+          <div className="bg-secondary/60 rounded-xl p-3 border border-border/70 text-xs text-muted-foreground mb-4 leading-relaxed">
+            Open your browser menu and select <strong className="text-foreground">Add to Home screen</strong> or <strong className="text-foreground">Install App</strong>.
           </div>
         )}
 
-        <div className="flex gap-2">
+        <div className="flex gap-2.5">
           <button
             type="button"
             onClick={handleDismiss}
-            className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold bg-accent text-foreground hover:bg-accent/80 transition-colors"
+            className="btn-craft-secondary flex-1 h-10 text-xs"
           >
             Not now
           </button>
@@ -165,17 +157,19 @@ export function CustomerInstallPrompt() {
             <button
               type="button"
               onClick={handleInstallClick}
-              className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-primary/20"
+              className="btn-craft-primary flex-1 h-10 text-xs"
             >
-              <Download size={14} /> Install Now
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Install Now</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={handleDismiss}
-              className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-primary/20"
+              className="btn-craft-primary flex-1 h-10 text-xs"
             >
-              <Check size={14} /> Got it
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Got it</span>
             </button>
           )}
         </div>

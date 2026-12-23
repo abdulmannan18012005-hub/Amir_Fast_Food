@@ -5,7 +5,9 @@ import { createFileRoute, useNavigate, Link } from '@tanstack/react-router';
 import { reverseGeocodeFn, quoteDeliveryFn, refreshCartPricesFn } from '../lib/backendApi';
 import { safeJson } from '../lib/storage';
 import { seo } from '../lib/seo';
-import { getCartSubtotal, saveCart, getValidCompareAtPrice } from '../lib/cart';
+import { MapPin, ShoppingBag, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
+import { getCartSubtotal, lineTotal, getCartLineId, saveCart, getValidCompareAtPrice } from '../lib/cart';
+import { resolveProductPhoto } from '../lib/photoCatalog';
 import { useShopStatus } from '../hooks/useShopStatus';
 import { useOrderDraft } from '../lib/orderDraft';
 import { submitOrder } from '../lib/orderSubmit';
@@ -372,329 +374,460 @@ function CheckoutPage() {
   };
 
   return (
-    <div className="container mx-auto px-4 pt-24 pb-32 max-w-2xl">
-      <h1 className="text-3xl font-black text-slate-900 mb-8">Checkout</h1>
+    <div className="container py-8 sm:py-12 max-w-6xl">
+      <div className="mb-6 sm:mb-8">
+        <span className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
+          Secure Ordering · Kakazai, Lahore
+        </span>
+        <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight mt-1">
+          Checkout
+        </h1>
+      </div>
 
       {cartItems.length === 0 && step !== 3 ? (
-        <div className="text-center py-12 bg-white rounded-2xl shadow-sm border border-border">
-          <p className="text-muted-foreground">Your cart is empty.</p>
-          <button onClick={() => navigate({ to: '/menu' })} className="mt-4 text-primary font-bold hover:underline">
-            Browse Menu
+        <div className="card-craft max-w-lg mx-auto text-center py-12 px-6 space-y-4">
+          <div className="h-14 w-14 rounded-2xl bg-secondary border border-border flex items-center justify-center mx-auto text-primary">
+            <ShoppingBag className="h-7 w-7" aria-hidden="true" />
+          </div>
+          <p className="font-display font-bold text-lg text-foreground">Your cart is empty</p>
+          <p className="text-sm text-muted-foreground">Add items from the menu before proceeding to checkout.</p>
+          <button
+            type="button"
+            onClick={() => navigate({ to: '/menu' })}
+            className="btn-craft-primary h-11 px-7 text-sm"
+          >
+            <span>Browse Menu</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ) : (
-        <>
-          {step !== 3 && (
-            <div className="flex gap-2 mb-8">
-              <div className={`h-2 flex-1 rounded-full ${step >= 1 ? 'bg-primary' : 'bg-muted'}`} />
-              <div className={`h-2 flex-1 rounded-full ${step >= 2 ? 'bg-primary' : 'bg-muted'}`} />
-            </div>
-          )}
-
-          <div className="bg-white rounded-3xl shadow-sm border border-border p-6 md:p-8">
-            {!shopStatus.open && (
-              <div role="alert" className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 text-amber-900 rounded-2xl font-medium text-sm leading-relaxed">
-                {shopStatus.closedMessage}
-              </div>
-            )}
-            {shopStatus.deviceDailyRemaining === 0 && (
-              <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-2xl font-medium text-sm leading-relaxed">
-                Daily order limit reached ({shopStatus.deviceDailyLimit || 20} orders per device per day). Resets {shopStatus.deviceResetLabel || 'at 12:00 AM PKT'}. Need a bulk order? Call us on {SHOP_PHONE_LOCAL}.
-              </div>
-            )}
-            {error && (
-              <div className="mb-6 p-4 bg-red-50 text-red-600 rounded-xl font-medium text-sm border border-red-100">
-                {error}
-              </div>
-            )}
-            {priceNotice && step !== 3 && (
-              <div role="alert" className="mb-6 p-4 bg-amber-50 border-2 border-amber-400 rounded-xl text-amber-950 text-sm space-y-2">
-                <p className="font-bold">Menu Price / Availability Update</p>
-                <p>
-                  Item subtotal updated from <span className="line-through">PKR {priceNotice.oldSubtotal}</span> to <b>PKR {priceNotice.newSubtotal}</b>.
-                  {priceNotice.unavailableNames.length > 0 && ` Unavailable items removed: ${priceNotice.unavailableNames.join(', ')}.`}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleAcceptUpdatedPrices}
-                  className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors"
-                >
-                  Accept Updated Total (PKR {priceNotice.newSubtotal})
-                </button>
-              </div>
-            )}
-
-            {step === 1 && (
-              <section className="animate-in fade-in slide-in-from-bottom-4">
-                <h2 className="text-xl font-bold mb-6">Delivery Details</h2>
-                
-                <input type="text" id="website_honeypot" name="website_url_hp" className="sr-only" tabIndex={-1} autoComplete="off" aria-hidden="true" />
-                
-                <div className="space-y-4">
-                  <div>
-                    <label htmlFor="checkout-name" className="block text-sm font-semibold mb-2">Full Name *</label>
-                    <input 
-                      ref={nameInputRef}
-                      id="checkout-name"
-                      name="name"
-                      type="text"
-                      autoComplete="name" 
-                      value={name} onChange={e => handleNameChange(e.target.value)}
-                      className="w-full bg-slate-50 border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                      placeholder="Amir Khan"
-                      required
-                    />
-                  </div>
-                  
-                  <div>
-                    <label htmlFor="checkout-phone" className="block text-sm font-semibold mb-2">Phone Number *</label>
-                    <input 
-                      ref={phoneInputRef}
-                      id="checkout-phone"
-                      name="phone"
-                      type="tel"
-                      autoComplete="tel" 
-                      value={phone} onChange={e => handlePhoneChange(e.target.value)}
-                      className="w-full bg-slate-50 border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                      placeholder="0300 1234567"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkout-email" className="block text-sm font-semibold mb-2">Email (Optional)</label>
-                    <input 
-                      id="checkout-email"
-                      name="email"
-                      type="email"
-                      autoComplete="email" 
-                      value={email} onChange={e => handleEmailChange(e.target.value)}
-                      className="w-full bg-slate-50 border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                      placeholder="amir@example.com"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkout-address" className="block text-sm font-semibold mb-2">Complete Address *</label>
-                    <textarea 
-                      ref={addressInputRef}
-                      id="checkout-address"
-                      name="address"
-                      autoComplete="street-address"
-                      value={address} onChange={e => handleAddressChange(e.target.value)}
-                      rows={3}
-                      className="w-full bg-slate-50 border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary resize-none"
-                      placeholder="House, Street, Area, Lahore"
-                      required
-                    />
-                    <button type="button" onClick={handleGetLocation} disabled={gettingLocation} className="mt-2 text-sm text-primary font-semibold flex items-center gap-1 hover:underline">
-                      📍 {gettingLocation ? 'Finding...' : 'Use my current location'}
-                    </button>
-                    {locMsg && <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">{locMsg}</p>}
-                    {distanceKm > 0 && (
-                       <p className="text-xs text-muted-foreground mt-2">
-                         📍 Location pinned · about {distanceKm.toFixed(1)} km from the shop · delivery fee PKR {totalDeliveryFee}
-                       </p>
-                    )}
-                    <p className="text-xs text-muted-foreground mt-1">Please add your house/shop number and a landmark so the rider finds you.</p>
-                  </div>
+        <div className={step === 3 ? 'max-w-2xl mx-auto' : 'grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start'}>
+          <div className={step === 3 ? '' : 'lg:col-span-7'}>
+            {step !== 3 && (
+              <div className="mb-6 space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+                  <span className={step === 1 ? 'text-primary font-bold' : 'text-foreground'}>
+                    1. Delivery Details
+                  </span>
+                  <span className={step === 2 ? 'text-primary font-bold' : ''}>
+                    2. Payment &amp; Confirmation
+                  </span>
                 </div>
-
-                <button 
-                  onClick={handleNext}
-                  disabled={!!distanceError}
-                  className="w-full mt-8 bg-primary text-primary-foreground font-bold py-4 rounded-xl hover:bg-primary/90 shadow-lg shadow-primary/30 transition-all text-lg disabled:opacity-50"
-                >
-                  Continue to Payment
-                </button>
-              </section>
+                <div className="flex gap-2">
+                  <div className={`h-2 flex-1 rounded-full transition-colors ${step >= 1 ? 'bg-primary' : 'bg-secondary'}`} />
+                  <div className={`h-2 flex-1 rounded-full transition-colors ${step >= 2 ? 'bg-primary' : 'bg-secondary'}`} />
+                </div>
+              </div>
             )}
 
-            {step === 2 && (
-              <section className="animate-in fade-in slide-in-from-right-8">
-                <h2 className="text-xl font-bold mb-6">Payment & Summary</h2>
-
-                <div className="bg-slate-50 rounded-2xl p-4 mb-6 border border-border space-y-3 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span className="font-bold">PKR {subtotal}</span>
-                  </div>
-                  {(() => {
-                    const itemSavings = cartItems.reduce((sum, ci) => {
-                      const comp = getValidCompareAtPrice(ci.price, ci.original_price);
-                      return comp ? sum + (comp - Number(ci.price)) * (ci.quantity || 1) : sum;
-                    }, 0);
-                    return itemSavings > 0 ? (
-                      <div className="flex justify-between text-xs font-bold text-emerald-700">
-                        <span>Compare-at Price Savings</span>
-                        <span>-PKR {itemSavings.toLocaleString()}</span>
-                      </div>
-                    ) : null;
-                  })()}
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Delivery</span>
-                    <span className="font-bold">
-                       {!addressLocated
-                         ? (codFee > 0 ? `PKR ${codFee} (+ distance if >5 km)` : 'Calculated when located')
-                         : (totalDeliveryFee === 0 ? 'FREE' : `PKR ${totalDeliveryFee}`)}
-                    </span>
-                  </div>
-                  {distanceFee > 0 && (
-                    <div className="flex justify-between text-xs text-muted-foreground pl-4">
-                      <span>Distance Fee</span>
-                      <span>PKR {distanceFee}</span>
-                    </div>
-                  )}
-                  {codFee > 0 && (
-                    <div className="flex justify-between text-xs text-muted-foreground pl-4">
-                      <span>COD Fee</span>
-                      <span>PKR {codFee}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between border-t border-border pt-3 mt-3 text-lg">
-                    <span className="font-black text-slate-900">Total</span>
-                    <span className="font-black text-primary">PKR {total}</span>
-                  </div>
+            <div className="card-craft p-5 sm:p-7 md:p-8">
+              {!shopStatus.open && (
+                <div role="alert" className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-2xl font-medium text-xs sm:text-sm leading-relaxed">
+                  {shopStatus.closedMessage}
                 </div>
-
-                <div className="space-y-4 mb-8">
-                  <label className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-colors ${paymentMethod === 'online_transfer' ? 'border-primary bg-primary/5' : 'border-border hover:bg-slate-50'}`}>
-                    <input 
-                      type="radio" 
-                      name="payment" 
-                      value="online_transfer"
-                      checked={paymentMethod === 'online_transfer'}
-                      onChange={() => handlePaymentMethodChange('online_transfer')}
-                      className="w-5 h-5 accent-primary flex-shrink-0"
-                    />
-                    <div>
-                      <p className="font-bold text-slate-900">Bank Transfer / EasyPaisa</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Send the total amount by EasyPaisa / JazzCash to {SHOP_PHONE_LOCAL}, then enter your Transaction ID (TID) below. Questions? <a href={`https://wa.me/${SHOP_WHATSAPP}`} target="_blank" rel="noopener noreferrer" aria-label="Chat with us on WhatsApp" className="text-primary hover:underline">WhatsApp us on the same number.</a>
-                      </p>
-                    </div>
-                  </label>
-
-                  <label className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-colors ${paymentMethod === 'cod' ? 'border-primary bg-primary/5' : 'border-border hover:bg-slate-50'}`}>
-                    <input 
-                      type="radio" 
-                      name="payment" 
-                      value="cod"
-                      checked={paymentMethod === 'cod'}
-                      onChange={() => handlePaymentMethodChange('cod')}
-                      className="w-5 h-5 accent-primary flex-shrink-0"
-                    />
-                    <div>
-                      <p className="font-bold text-slate-900">Cash on Delivery</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">+PKR 100 for orders under PKR 1000</p>
-                    </div>
-                  </label>
+              )}
+              {shopStatus.deviceDailyRemaining === 0 && (
+                <div role="alert" className="mb-6 p-4 bg-destructive/10 border border-destructive/25 text-destructive rounded-2xl font-medium text-sm leading-relaxed">
+                  Daily order limit reached ({shopStatus.deviceDailyLimit || 20} orders per device per day). Resets {shopStatus.deviceResetLabel || 'at 12:00 AM PKT'}. Need a bulk order? Call us on {SHOP_PHONE_LOCAL}.
                 </div>
-
-                {paymentMethod === 'online_transfer' && (
-                  <div className="mb-8 animate-in fade-in zoom-in-95">
-                    <label htmlFor="checkout-trxid" className="block text-sm font-semibold mb-2">Transaction ID (TID) *</label>
-                    <input 
-                      id="checkout-trxid"
-                      name="trxId"
-                      type="text" 
-                      value={trxId} onChange={e => handleTrxIdChange(e.target.value)}
-                      className="w-full bg-slate-50 border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                      placeholder="e.g. 123456789012"
-                    />
-                    <p className="text-xs text-muted-foreground mt-2">{SHOP_PAYMENT_VERIFICATION_NOTE}</p>
-                  </div>
-                )}
-
-                <label className="flex items-start gap-3 mb-6 p-4 bg-red-50 text-red-900 border border-red-200 rounded-xl cursor-pointer">
-                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 w-5 h-5 accent-red-600 rounded flex-shrink-0" />
-                  <span className="text-sm font-medium leading-tight">Orders can be cancelled on the tracking page only while status is "Order Received" (before kitchen preparation starts). Once preparation begins, online cancellation closes. I agree and wish to place my order.</span>
-                </label>
-
-                <div className="flex gap-4 pt-6 mt-6 border-t border-border">
-                  <button onClick={() => setStep(1)} className="w-1/3 bg-accent text-foreground font-bold py-3.5 rounded-xl hover:bg-accent/80 transition-colors">Back</button>
-                  <button 
-                    onClick={handlePlaceOrder}
-                    disabled={loading || !consent || !shopStatus.open || Boolean(priceNotice)} 
-                    className="w-2/3 bg-primary text-primary-foreground font-bold py-3.5 rounded-xl hover:bg-primary/90 shadow-lg shadow-primary/30 disabled:opacity-50 flex justify-center items-center transition-all"
+              )}
+              {error && (
+                <div className="mb-6 p-4 bg-destructive/10 text-destructive rounded-xl font-medium text-sm border border-destructive/25">
+                  {error}
+                </div>
+              )}
+              {priceNotice && step !== 3 && (
+                <div role="alert" className="mb-6 p-4 bg-amber-500/10 border-2 border-amber-500/50 rounded-xl text-foreground text-sm space-y-2">
+                  <p className="font-bold">Menu Price / Availability Update</p>
+                  <p className="text-muted-foreground">
+                    Item subtotal updated from <span className="price-num line-through">PKR {priceNotice.oldSubtotal}</span> to <strong className="price-num text-foreground">PKR {priceNotice.newSubtotal}</strong>.
+                    {priceNotice.unavailableNames.length > 0 && ` Unavailable items removed: ${priceNotice.unavailableNames.join(', ')}.`}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleAcceptUpdatedPrices}
+                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition-colors"
                   >
-                    {loading ? 'Processing...' : !shopStatus.open ? 'Closed right now' : priceNotice ? 'Accept Updated Total First' : 'Place Order'}
+                    Accept Updated Total (PKR {priceNotice.newSubtotal})
                   </button>
                 </div>
-              </section>
-            )}
+              )}
 
-            {step === 3 && (
-              <section className="animate-in fade-in zoom-in-95 text-center py-8">
-                {paymentMethod === 'online_transfer' ? (
-                  <>
-                    <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                      <svg className="w-10 h-10 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
+              {step === 1 && (
+                <section className="animate-in fade-in slide-in-from-bottom-4">
+                  <h2 className="font-display text-xl font-bold text-foreground mb-5">Delivery Details</h2>
+
+                  <input type="text" id="website_honeypot" name="website_url_hp" className="sr-only" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+
+                  <div className="space-y-4">
+                    <div>
+                      <label htmlFor="checkout-name" className="block text-sm font-semibold text-foreground mb-1.5">Full Name *</label>
+                      <input
+                        ref={nameInputRef}
+                        id="checkout-name"
+                        name="name"
+                        type="text"
+                        autoComplete="name"
+                        value={name} onChange={e => handleNameChange(e.target.value)}
+                        className="input-craft"
+                        placeholder="Amir Khan"
+                        required
+                      />
                     </div>
-                    <h2 className="text-3xl font-black text-slate-900 mb-3">Payment Verification Pending</h2>
-                    <p className="text-muted-foreground mb-6 text-base max-w-md mx-auto">
-                      We have received your order details. Our team is checking your transaction. Your order will be accepted once payment is verified.
-                    </p>
 
-                    <div className="bg-amber-50/80 border border-amber-200/80 p-5 rounded-2xl text-left max-w-md mx-auto mb-6 text-sm space-y-2">
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Order ID:</span>
-                        <span className="font-mono font-bold text-slate-900">#{successOrderId.slice(0,8).toUpperCase()}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Payment Method:</span>
-                        <span className="font-semibold text-slate-900">Online Transfer</span>
-                      </div>
-                      {trxId && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Transaction ID:</span>
-                          <span className="font-mono font-bold text-slate-900">{trxId}</span>
-                        </div>
+                    <div>
+                      <label htmlFor="checkout-phone" className="block text-sm font-semibold text-foreground mb-1.5">Phone Number *</label>
+                      <input
+                        ref={phoneInputRef}
+                        id="checkout-phone"
+                        name="phone"
+                        type="tel"
+                        autoComplete="tel"
+                        value={phone} onChange={e => handlePhoneChange(e.target.value)}
+                        className="input-craft price-num"
+                        placeholder="0300 1234567"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="checkout-email" className="block text-sm font-semibold text-foreground mb-1.5">Email (Optional)</label>
+                      <input
+                        id="checkout-email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        value={email} onChange={e => handleEmailChange(e.target.value)}
+                        className="input-craft"
+                        placeholder="amir@example.com"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="checkout-address" className="block text-sm font-semibold text-foreground mb-1.5">Complete Address *</label>
+                      <textarea
+                        ref={addressInputRef}
+                        id="checkout-address"
+                        name="address"
+                        autoComplete="street-address"
+                        value={address} onChange={e => handleAddressChange(e.target.value)}
+                        rows={3}
+                        className="input-craft resize-none"
+                        placeholder="House, Street, Area, Lahore"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={handleGetLocation}
+                        disabled={gettingLocation}
+                        className="mt-2.5 text-sm text-primary font-semibold inline-flex items-center gap-1.5 hover:underline disabled:opacity-60"
+                      >
+                        <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{gettingLocation ? 'Finding...' : 'Use my current location'}</span>
+                      </button>
+                      {locMsg && <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1.5 font-medium">{locMsg}</p>}
+                      {distanceKm > 0 && (
+                        <p className="text-xs text-muted-foreground mt-2 inline-flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+                          <span className="price-num">
+                            Location pinned · about {distanceKm.toFixed(1)} km from the shop · delivery fee PKR {totalDeliveryFee}
+                          </span>
+                        </p>
                       )}
-                      <p className="text-xs text-amber-800 font-medium pt-2 border-t border-amber-200/60">
-                        Please do not submit the same order again while it is under review.
+                      <p className="text-xs text-muted-foreground mt-1.5">
+                        Please add your house/shop number and a nearby landmark so the rider finds you quickly.
                       </p>
                     </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                      <svg className="w-10 h-10 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-                      </svg>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    disabled={!!distanceError}
+                    className="btn-craft-primary w-full mt-7 h-12 sm:h-13 text-sm sm:text-base rounded-xl"
+                  >
+                    <span>Continue to Payment</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </section>
+              )}
+
+              {step === 2 && (
+                <section className="animate-in fade-in slide-in-from-right-8">
+                  <h2 className="font-display text-xl font-bold text-foreground mb-5">Payment &amp; Summary</h2>
+
+                  <div className="bg-secondary/60 rounded-2xl p-4 mb-6 border border-border space-y-2.5 text-sm lg:hidden">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Subtotal</span>
+                      <span className="price-num font-bold text-foreground">PKR {subtotal.toLocaleString()}</span>
                     </div>
-                    <h2 className="text-3xl font-black text-slate-900 mb-4">Order Placed!</h2>
-                    <p className="text-muted-foreground mb-8 text-lg">Your order #{successOrderId.slice(0,8).toUpperCase()} has been sent to the kitchen.</p>
-                  </>
-                )}
-                
-                <div className="bg-slate-50 p-6 rounded-2xl border border-border mb-8 max-w-md mx-auto">
-                  <p className="font-semibold text-slate-900 mb-2">Permanent Tracking Link:</p>
+                    {(() => {
+                      const itemSavings = cartItems.reduce((sum, ci) => {
+                        const comp = getValidCompareAtPrice(ci.price, ci.original_price);
+                        return comp ? sum + (comp - Number(ci.price)) * (ci.quantity || 1) : sum;
+                      }, 0);
+                      return itemSavings > 0 ? (
+                        <div className="flex justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                          <span>Compare-at Price Savings</span>
+                          <span className="price-num">-PKR {itemSavings.toLocaleString()}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Delivery</span>
+                      <span className="price-num font-bold text-foreground">
+                        {!addressLocated
+                          ? (codFee > 0 ? `PKR ${codFee} (+ distance if >5 km)` : 'Calculated when located')
+                          : (totalDeliveryFee === 0 ? 'FREE' : `PKR ${totalDeliveryFee}`)}
+                      </span>
+                    </div>
+                    {distanceFee > 0 && (
+                      <div className="flex justify-between text-xs text-muted-foreground pl-3">
+                        <span>Distance Fee</span>
+                        <span className="price-num">PKR {distanceFee}</span>
+                      </div>
+                    )}
+                    {codFee > 0 && (
+                      <div className="flex justify-between text-xs text-muted-foreground pl-3">
+                        <span>COD Fee</span>
+                        <span className="price-num">PKR {codFee}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-border pt-3 mt-2 text-lg">
+                      <span className="font-display font-extrabold text-foreground">Total</span>
+                      <span className="price-num font-display font-extrabold text-primary">PKR {total.toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3.5 mb-6">
+                    <label className={`flex items-start gap-3.5 p-4 rounded-2xl border cursor-pointer transition-colors ${paymentMethod === 'online_transfer' ? 'border-primary bg-primary/5' : 'border-border hover:bg-secondary/50'}`}>
+                      <input
+                        type="radio"
+                        name="payment"
+                        value="online_transfer"
+                        checked={paymentMethod === 'online_transfer'}
+                        onChange={() => handlePaymentMethodChange('online_transfer')}
+                        className="mt-0.5 w-4 h-4 accent-primary flex-shrink-0"
+                      />
+                      <div>
+                        <p className="font-bold text-foreground text-sm sm:text-base">Bank Transfer / EasyPaisa</p>
+                        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                          Send the total amount by EasyPaisa / JazzCash to <strong className="price-num text-foreground">{SHOP_PHONE_LOCAL}</strong>, then enter your Transaction ID (TID) below. Questions?{' '}
+                          <a href={`https://wa.me/${SHOP_WHATSAPP}`} target="_blank" rel="noopener noreferrer" aria-label="Chat with us on WhatsApp" className="text-primary font-semibold hover:underline">
+                            WhatsApp us on the same number.
+                          </a>
+                        </p>
+                      </div>
+                    </label>
+
+                    <label className={`flex items-start gap-3.5 p-4 rounded-2xl border cursor-pointer transition-colors ${paymentMethod === 'cod' ? 'border-primary bg-primary/5' : 'border-border hover:bg-secondary/50'}`}>
+                      <input
+                        type="radio"
+                        name="payment"
+                        value="cod"
+                        checked={paymentMethod === 'cod'}
+                        onChange={() => handlePaymentMethodChange('cod')}
+                        className="mt-0.5 w-4 h-4 accent-primary flex-shrink-0"
+                      />
+                      <div>
+                        <p className="font-bold text-foreground text-sm sm:text-base">Cash on Delivery</p>
+                        <p className="text-xs text-muted-foreground mt-1">+PKR 100 COD fee for orders under PKR 1,000</p>
+                      </div>
+                    </label>
+                  </div>
+
+                  {paymentMethod === 'online_transfer' && (
+                    <div className="mb-6 animate-in fade-in zoom-in-95">
+                      <label htmlFor="checkout-trxid" className="block text-sm font-semibold text-foreground mb-1.5">Transaction ID (TID) *</label>
+                      <input
+                        id="checkout-trxid"
+                        name="trxId"
+                        type="text"
+                        value={trxId} onChange={e => handleTrxIdChange(e.target.value)}
+                        className="input-craft font-mono"
+                        placeholder="e.g. 123456789012"
+                      />
+                      <p className="text-xs text-muted-foreground mt-2">{SHOP_PAYMENT_VERIFICATION_NOTE}</p>
+                    </div>
+                  )}
+
+                  <label className="flex items-start gap-3 mb-6 p-4 bg-destructive/5 text-foreground border border-destructive/25 rounded-2xl cursor-pointer">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-primary rounded flex-shrink-0" />
+                    <span className="text-xs sm:text-sm font-medium leading-relaxed">
+                      Orders can be cancelled on the tracking page only while status is &ldquo;Order Received&rdquo; (before kitchen preparation starts). Once preparation begins, online cancellation closes. I agree and wish to place my order.
+                    </span>
+                  </label>
+
+                  <div className="flex gap-3 pt-5 mt-5 border-t border-border">
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="btn-craft-secondary w-1/3 h-12 text-sm rounded-xl"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePlaceOrder}
+                      disabled={loading || !consent || !shopStatus.open || Boolean(priceNotice)}
+                      className="btn-craft-primary w-2/3 h-12 text-sm sm:text-base rounded-xl"
+                    >
+                      {loading ? 'Processing...' : !shopStatus.open ? 'Closed right now' : priceNotice ? 'Accept Updated Total First' : 'Place Order'}
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {step === 3 && (
+                <section className="animate-in fade-in zoom-in-95 text-center py-6">
+                  {paymentMethod === 'online_transfer' ? (
+                    <>
+                      <div className="w-16 h-16 bg-amber-500/15 border border-amber-500/25 rounded-2xl flex items-center justify-center mx-auto mb-5">
+                        <Clock className="w-8 h-8 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                      </div>
+                      <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-foreground mb-3">
+                        Payment Verification Pending
+                      </h2>
+                      <p className="text-muted-foreground mb-6 text-sm sm:text-base max-w-md mx-auto">
+                        We have received your order details. Our team is checking your transaction. Your order will be accepted once payment is verified.
+                      </p>
+
+                      <div className="bg-amber-500/10 border border-amber-500/25 p-5 rounded-2xl text-left max-w-md mx-auto mb-6 text-sm space-y-2">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Order ID:</span>
+                          <span className="font-mono font-bold text-foreground">#{successOrderId.slice(0, 8).toUpperCase()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Payment Method:</span>
+                          <span className="font-semibold text-foreground">Online Transfer</span>
+                        </div>
+                        {trxId && (
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Transaction ID:</span>
+                            <span className="font-mono font-bold text-foreground">{trxId}</span>
+                          </div>
+                        )}
+                        <p className="text-xs text-amber-900 dark:text-amber-200 font-medium pt-2 border-t border-amber-500/25">
+                          Please do not submit the same order again while it is under review.
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-16 h-16 bg-emerald-500/15 border border-emerald-500/25 rounded-2xl flex items-center justify-center mx-auto mb-5">
+                        <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      </div>
+                      <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-foreground mb-3">
+                        Order Placed!
+                      </h2>
+                      <p className="text-muted-foreground mb-7 text-base">
+                        Your order <strong className="font-mono text-foreground">#{successOrderId.slice(0, 8).toUpperCase()}</strong> has been sent to the kitchen.
+                      </p>
+                    </>
+                  )}
+
+                  <div className="bg-secondary/60 p-5 rounded-2xl border border-border mb-7 max-w-md mx-auto">
+                    <p className="font-semibold text-foreground text-sm mb-2">Permanent Tracking Link:</p>
+                    <Link
+                      to="/orders/$orderId"
+                      params={{ orderId: successOrderId }}
+                      search={successTrackingToken ? { t: successTrackingToken } : {}}
+                      className="text-primary hover:underline font-mono text-xs sm:text-sm break-all"
+                    >
+                      {`${typeof window !== 'undefined' ? window.location.origin : ''}/orders/${successOrderId}${successTrackingToken ? `?t=${successTrackingToken}` : ''}`}
+                    </Link>
+                    <p className="text-xs text-muted-foreground mt-3">
+                      Save this private link to track your order status with live updates.
+                    </p>
+                  </div>
+
                   <Link
                     to="/orders/$orderId"
                     params={{ orderId: successOrderId }}
                     search={successTrackingToken ? { t: successTrackingToken } : {}}
-                    className="text-primary hover:underline font-mono text-sm break-all"
+                    className="btn-craft-primary w-full max-w-md h-12 text-base rounded-xl mb-2"
                   >
-                    {`${typeof window !== 'undefined' ? window.location.origin : ''}/orders/${successOrderId}${successTrackingToken ? `?t=${successTrackingToken}` : ''}`}
+                    <span>Track My Order Now</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
-                  <p className="text-xs text-muted-foreground mt-4">Save this private link to track your order status with live updates.</p>
-                </div>
-
-                <Link
-                  to="/orders/$orderId"
-                  params={{ orderId: successOrderId }}
-                  search={successTrackingToken ? { t: successTrackingToken } : {}}
-                  className="inline-block w-full max-w-md bg-primary text-primary-foreground font-bold py-4 rounded-xl hover:bg-primary/90 shadow-lg shadow-primary/30 transition-all text-lg mb-4"
-                >
-                  Track My Order Now
-                </Link>
-              </section>
-            )}
+                </section>
+              )}
+            </div>
           </div>
-        </>
+
+          {/* Sticky Desktop Order Summary Sidebar (Step 1 & Step 2) */}
+          {step !== 3 && (
+            <aside className="hidden lg:block lg:col-span-5 lg:sticky lg:top-24 card-craft p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-lg font-bold text-foreground">Order Summary</h2>
+                <span className="price-num text-xs font-semibold text-muted-foreground">
+                  {cartItems.reduce((s, i) => s + (i.quantity || 1), 0)} items
+                </span>
+              </div>
+
+              <div className="max-h-72 overflow-y-auto pr-1 space-y-3">
+                {cartItems.map((ci) => {
+                  const photo = resolveProductPhoto(ci);
+                  const key = getCartLineId(ci.menu_item_id, ci.variants || []);
+                  return (
+                    <div key={key} className="flex items-center gap-3 pb-3 border-b border-border/60 last:border-b-0 last:pb-0">
+                      <div className="h-12 w-12 rounded-xl overflow-hidden bg-secondary border border-border/60 shrink-0">
+                        <img
+                          src={photo.src}
+                          alt={ci.name}
+                          className={`w-full h-full ${photo.fit === 'contain' ? 'object-contain p-1' : 'object-cover'}`}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-foreground truncate">{ci.name}</p>
+                        <p className="price-num text-xs text-muted-foreground">
+                          Qty {ci.quantity}
+                          {ci.variants && ci.variants.length > 0 ? ` · ${ci.variants.map(v => v.name).join(', ')}` : ''}
+                        </p>
+                      </div>
+                      <span className="price-num text-sm font-bold text-foreground whitespace-nowrap">
+                        PKR {lineTotal(ci).toLocaleString()}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-4 border-t border-border space-y-2 text-sm">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Subtotal</span>
+                  <span className="price-num font-semibold text-foreground">PKR {subtotal.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Delivery &amp; fees</span>
+                  <span className="price-num font-semibold text-foreground">
+                    {!addressLocated
+                      ? (codFee > 0 ? `PKR ${codFee}+` : 'Calculated at pin')
+                      : (totalDeliveryFee === 0 ? 'FREE' : `PKR ${totalDeliveryFee}`)}
+                  </span>
+                </div>
+                {distanceFee > 0 && (
+                  <div className="flex justify-between text-xs text-muted-foreground pl-3">
+                    <span>Distance fee</span>
+                    <span className="price-num">PKR {distanceFee}</span>
+                  </div>
+                )}
+                {codFee > 0 && (
+                  <div className="flex justify-between text-xs text-muted-foreground pl-3">
+                    <span>COD fee</span>
+                    <span className="price-num">PKR {codFee}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-baseline pt-3 border-t border-border">
+                  <span className="font-display font-bold text-base text-foreground">Total Payable</span>
+                  <span className="price-num font-display font-extrabold text-xl text-primary">
+                    PKR {total.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
       )}
     </div>
   );

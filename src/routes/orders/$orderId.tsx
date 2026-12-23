@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { useLiveOrder } from '../../hooks/useLiveOrder';
 import { usePushSetup } from '../../hooks/usePushSetup';
 import { OrderStatusView } from '../../components/orders/OrderStatusView';
-import { ChevronLeft, RefreshCw, WifiOff, XCircle } from 'lucide-react';
+import { ChevronLeft, RefreshCw, WifiOff, XCircle, UtensilsCrossed, Home } from 'lucide-react';
 
 export const Route = createFileRoute('/orders/$orderId')({
   validateSearch: (search: Record<string, unknown>): { t?: string } => ({
@@ -25,33 +25,43 @@ function OrderPage() {
 
   if (loading && !order) {
     return (
-      <div className="container mx-auto px-4 pt-24 pb-32 max-w-2xl flex flex-col items-center justify-center min-h-[60vh]">
-        <RefreshCw className="w-8 h-8 text-primary animate-spin mb-4" />
-        <p className="text-muted-foreground font-medium">Loading your order...</p>
+      <div className="container py-20 max-w-2xl flex flex-col items-center justify-center min-h-[60vh]">
+        <div className="h-14 w-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+          <RefreshCw className="w-7 h-7 animate-spin" aria-hidden="true" />
+        </div>
+        <p className="text-foreground font-semibold">Loading your order...</p>
+        <p className="text-xs text-muted-foreground mt-1">Fetching live kitchen &amp; delivery updates</p>
       </div>
     );
   }
 
   if (isReconnecting && !order) {
     return (
-      <div className="container mx-auto px-4 pt-24 pb-32 max-w-2xl text-center">
-        <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-6">
-          <WifiOff className="w-10 h-10 text-amber-600" />
-        </div>
-        <h1 className="text-2xl font-bold mb-2">Connection Interrupted</h1>
-        <p className="text-muted-foreground mb-6">
-          We couldn&apos;t reach the server right now. Retrying automatically as soon as connection recovers...
-        </p>
-        <div className="flex items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={() => retryNow()}
-            className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-bold px-5 py-2.5 rounded-xl hover:bg-primary/90 transition-colors"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Retry Now
-          </button>
-          <Link to="/" className="text-primary font-bold hover:underline">Return Home</Link>
+      <div className="container py-16 sm:py-24 max-w-xl">
+        <div className="card-craft p-8 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 bg-amber-500/10 border border-amber-500/25 rounded-2xl flex items-center justify-center mx-auto">
+            <WifiOff className="w-8 h-8 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-2xl font-bold text-foreground">Connection Interrupted</h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              We couldn&apos;t reach the server right now. Retrying automatically as soon as your connection recovers.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => retryNow()}
+              className="btn-craft-primary h-11 px-6 text-sm w-full sm:w-auto"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              <span>Retry Now</span>
+            </button>
+            <Link to="/" className="btn-craft-secondary h-11 px-6 text-sm w-full sm:w-auto">
+              <Home className="w-4 h-4" aria-hidden="true" />
+              <span>Return Home</span>
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -59,38 +69,59 @@ function OrderPage() {
 
   if (error || !order) {
     return (
-      <div className="container mx-auto px-4 pt-24 pb-32 max-w-2xl text-center">
-        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
-          <XCircle className="w-10 h-10 text-red-500" />
+      <div className="container py-16 sm:py-24 max-w-xl">
+        <div className="card-craft p-8 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 bg-destructive/10 border border-destructive/20 rounded-2xl flex items-center justify-center mx-auto">
+            <XCircle className="w-8 h-8 text-destructive" aria-hidden="true" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-2xl font-bold text-foreground">Order Not Found</h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              We couldn&apos;t find an order matching this ID. It may be invalid, expired, or from an older session.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <Link to="/menu" className="btn-craft-primary h-11 px-6 text-sm w-full sm:w-auto">
+              <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
+              <span>Browse Menu</span>
+            </Link>
+            <Link to="/" className="btn-craft-secondary h-11 px-6 text-sm w-full sm:w-auto">
+              <Home className="w-4 h-4" aria-hidden="true" />
+              <span>Return Home</span>
+            </Link>
+          </div>
         </div>
-        <h1 className="text-2xl font-bold mb-2">Order Not Found</h1>
-        <p className="text-muted-foreground mb-8">We couldn&apos;t find an order with this ID. It may be invalid or very old.</p>
-        <Link to="/" className="text-primary font-bold hover:underline">Return Home</Link>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto max-w-2xl min-h-[100dvh] flex flex-col bg-slate-50 relative pb-[env(safe-area-inset-bottom)]">
-      <div className="bg-white px-4 py-3 flex items-center justify-between gap-3 border-b border-slate-200">
-        <div className="flex items-center gap-3">
-          <Link to="/" className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-600 transition-colors">
-            <ChevronLeft size={24} />
-          </Link>
-          <h1 className="font-bold text-lg text-slate-900">Track Order</h1>
+    <div className="container max-w-2xl py-4 sm:py-8 min-h-[75dvh] flex flex-col">
+      <div className="card-craft overflow-hidden flex-1 flex flex-col">
+        <div className="bg-card px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-border">
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/"
+              aria-label="Back to homepage"
+              className="p-2 -ml-1.5 rounded-xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+            </Link>
+            <h1 className="font-display font-bold text-lg text-foreground">Track Order</h1>
+          </div>
+          {isReconnecting && (
+            <span role="status" className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/25 px-2.5 py-1 rounded-full">
+              Reconnecting...
+            </span>
+          )}
         </div>
-        {isReconnecting && (
-          <span role="status" className="text-xs font-semibold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">
-            Reconnecting...
-          </span>
-        )}
-      </div>
 
-      <div className="flex-1 overflow-hidden">
-         <OrderStatusView 
-            order={order} 
-            onNotify={() => enableOrderNotifications(order.id)} 
-         />
+        <div className="flex-1 overflow-hidden">
+          <OrderStatusView
+            order={order}
+            onNotify={() => enableOrderNotifications(order.id)}
+          />
+        </div>
       </div>
     </div>
   );

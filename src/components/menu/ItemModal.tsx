@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Check } from 'lucide-react';
 import type { MenuItem, CartItem, ItemVariant } from '../../types';
 import { getValidCompareAtPrice, getSavingsPercent } from '../../lib/cart';
+import { resolveProductPhoto } from '../../lib/photoCatalog';
 
 interface Props {
   item: MenuItem | null;
@@ -28,6 +29,7 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
 
   if (!isOpen || !item) return null;
 
+  const photo = resolveProductPhoto(item);
   const dbVariants: ItemVariant[] = Array.isArray(item.variants)
     ? item.variants
         .filter(v => v && typeof v.name === 'string' && v.name.trim().length > 0)
@@ -64,7 +66,7 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px] animate-in fade-in"
       onClick={onClose}
     >
       <div
@@ -74,20 +76,28 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
         className="bg-card border border-border w-full max-w-md rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="h-44 sm:h-48 overflow-hidden relative shrink-0 bg-muted">
+        <div className="aspect-[16/10] overflow-hidden relative shrink-0 bg-secondary">
           <img
-            src={item.image_url || '/placeholder.webp'}
+            src={photo.src}
             alt={item.name}
-            onError={(e) => { e.currentTarget.src = '/placeholder.webp'; }}
-            className="w-full h-full object-cover"
+            onError={(e) => {
+              e.currentTarget.src = '/placeholder.webp';
+            }}
+            className={`w-full h-full ${photo.fit === 'contain' ? 'object-contain p-3' : 'object-cover'}`}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-5">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1A1614]/85 via-[#1A1614]/25 to-transparent flex items-end p-5">
             <div>
-              <h2 id="modal-item-title" className="text-xl sm:text-2xl font-bold text-white">{item.name}</h2>
-              <div className="flex items-center flex-wrap gap-2 mt-0.5">
-                <p className="text-xs sm:text-sm text-white/90 font-semibold">Base price: PKR {basePrice.toLocaleString()}</p>
+              <h2 id="modal-item-title" className="font-display text-xl sm:text-2xl font-bold text-white">
+                {item.name}
+              </h2>
+              <div className="flex items-center flex-wrap gap-2 mt-1">
+                <p className="price-num text-xs sm:text-sm text-white/95 font-semibold">
+                  PKR {basePrice.toLocaleString()}
+                </p>
                 {baseCompareAt && (
-                  <span className="text-xs text-white/65 line-through">PKR {baseCompareAt.toLocaleString()}</span>
+                  <span className="price-num text-xs text-white/65 line-through">
+                    PKR {baseCompareAt.toLocaleString()}
+                  </span>
                 )}
                 {savingsPercent > 0 && (
                   <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
@@ -104,7 +114,7 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
             aria-label="Close customizer"
             className="absolute top-3 right-3 bg-black/60 text-white p-2 rounded-full hover:bg-black/80 transition-colors"
           >
-            <X size={20} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -115,7 +125,9 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
 
           {dbVariants.length > 0 ? (
             <div className="space-y-2.5">
-              <h3 className="font-bold text-sm sm:text-base text-foreground">Available Options &amp; Variants</h3>
+              <h3 className="font-display font-bold text-sm sm:text-base text-foreground">
+                Available Options &amp; Variants
+              </h3>
               <p className="text-xs text-muted-foreground">Select any options you would like to include.</p>
               <div className="space-y-2">
                 {dbVariants.map((variant) => {
@@ -124,7 +136,7 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
                     <label
                       key={variant.name}
                       className={`flex items-center justify-between p-3.5 rounded-xl cursor-pointer border transition-colors ${
-                        checked ? 'bg-primary/10 border-primary' : 'bg-accent/40 hover:bg-accent border-border'
+                        checked ? 'bg-primary/10 border-primary' : 'bg-secondary/50 hover:bg-secondary border-border'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -132,11 +144,11 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleVariant(variant)}
-                          className="w-5 h-5 rounded text-primary accent-primary shrink-0"
+                          className="w-4 h-4 rounded accent-primary shrink-0"
                         />
-                        <span className="text-foreground font-medium text-sm sm:text-base truncate">{variant.name}</span>
+                        <span className="text-foreground font-medium text-sm truncate">{variant.name}</span>
                       </div>
-                      <span className="text-primary font-bold text-xs sm:text-sm whitespace-nowrap ml-2">
+                      <span className="price-num text-primary font-bold text-xs sm:text-sm whitespace-nowrap ml-2">
                         {variant.price > 0 ? `+PKR ${variant.price.toLocaleString()}` : 'Included'}
                       </span>
                     </label>
@@ -145,8 +157,8 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
               </div>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl bg-muted/60 border border-border text-xs sm:text-sm text-muted-foreground">
-              Standard menu preparation at PKR {basePrice.toLocaleString()}.
+            <div className="p-3.5 rounded-xl bg-secondary/60 border border-border text-xs sm:text-sm text-muted-foreground">
+              Standard menu preparation at <strong className="price-num text-foreground">PKR {basePrice.toLocaleString()}</strong>.
             </div>
           )}
 
@@ -154,18 +166,18 @@ export function ItemModal({ item, isOpen, onClose, onAddToCart }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="w-1/3 bg-accent text-foreground font-bold py-3 rounded-xl hover:bg-accent/80 transition-colors text-sm"
+              className="btn-craft-secondary w-1/3 h-11 text-sm"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleComplete}
-              className="w-2/3 bg-emerald-700 text-white font-bold py-3 rounded-xl hover:bg-emerald-600 shadow-md transition-colors text-sm flex items-center justify-center gap-1.5"
+              className="btn-craft-primary w-2/3 h-11 px-4 text-sm"
             >
-              <Check size={16} />
-              <span>
-                Add to Cart - PKR {total.toLocaleString()}
+              <Check size={16} aria-hidden="true" />
+              <span className="price-num truncate">
+                Add · PKR {total.toLocaleString()}
                 {compareAtTotal ? ` (was ${compareAtTotal.toLocaleString()})` : ''}
               </span>
             </button>

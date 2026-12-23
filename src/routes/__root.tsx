@@ -23,6 +23,7 @@ import {
   type FooterSectionId,
   type SocialPlatform,
 } from '../lib/layoutContent';
+import { Bot, Flame, Headphones, ShoppingBag } from 'lucide-react';
 import type { ItemVariant } from '../types';
 import '../index.css';
 
@@ -48,8 +49,8 @@ class AmirBotErrorBoundary extends React.Component<
       return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
           <div className="bg-card border border-border rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl space-y-4">
-            <div className="w-12 h-12 bg-destructive/10 text-destructive rounded-full flex items-center justify-center mx-auto">
-              <span className="text-2xl" role="img" aria-label="Bot">🤖</span>
+            <div className="w-12 h-12 bg-destructive/10 text-destructive rounded-2xl flex items-center justify-center mx-auto">
+              <Bot className="h-6 w-6" aria-hidden="true" />
             </div>
             <h3 className="font-bold text-lg text-foreground">AmirBot Temporarily Unavailable</h3>
             <p className="text-sm text-muted-foreground">
@@ -105,8 +106,8 @@ function FlameBrandEmblem({ imageUrl, alt }: { imageUrl: string; alt: string }) 
     );
   }
   return (
-    <div className="h-10 w-10 rounded-xl gradient-primary flex items-center justify-center shrink-0">
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-primary-foreground" aria-hidden="true" focusable="false"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+    <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-primary text-primary-foreground shadow-sm flex items-center justify-center shrink-0">
+      <Flame className="h-5 w-5" aria-hidden="true" />
     </div>
   );
 }
@@ -403,31 +404,35 @@ function RootComponent() {
 
           {/* Public shell: hidden on admin routes */}
           {!isAdmin && (
-            <nav aria-label="Main navigation" className="sticky top-0 z-50 bg-background border-b border-border">
-              <div className="container flex h-16 items-center justify-between gap-2">
+            <nav aria-label="Main navigation" className="sticky top-0 z-50 bg-background/95 backdrop-blur-md border-b border-border/80">
+              <div className="container flex h-16 items-center justify-between gap-2 min-w-0">
                 {header.logoVisible ? (
                   <StorefrontLink
                     href={header.logoHref}
                     fallback="/"
-                    className="flex items-center gap-2.5 min-w-0 shrink-0"
+                    className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0"
                   >
                     <FlameBrandEmblem imageUrl={header.logoImageUrl} alt={header.logoImageAlt} />
                     <div className="flex flex-col min-w-0">
-                      <span className="font-display text-lg font-bold tracking-tight leading-tight truncate">{header.logoTitle}</span>
+                      <span className="font-display text-base sm:text-lg font-extrabold tracking-tight leading-tight truncate text-foreground">
+                        {header.logoTitle}
+                      </span>
                       {header.logoSubtitle && (
-                        <span className="text-xs font-semibold uppercase tracking-[0.2em] text-primary leading-none truncate">{header.logoSubtitle}</span>
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-primary leading-none truncate mt-0.5">
+                          {header.logoSubtitle}
+                        </span>
                       )}
                     </div>
                   </StorefrontLink>
                 ) : <div />}
 
-                <div className="flex items-center gap-2 sm:gap-4">
+                <div className="flex items-center gap-1 sm:gap-2.5 lg:gap-4 min-w-0 shrink-0">
                   {visibleDesktopNav.map(item => (
                     <StorefrontLink
                       key={item.id}
                       href={item.href}
                       onAction={handleDrawerAction}
-                      className="hidden sm:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors [&.active]:text-primary"
+                      className="hidden md:block text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors px-1.5 py-1 rounded-lg [&.active]:text-primary"
                       activeProps={{ 'aria-current': 'page' }}
                     >
                       {item.label}
@@ -439,6 +444,7 @@ function RootComponent() {
                   )}
                   {header.themeToggleVisible && <ThemeSwitcher />}
 
+                  {/* AmirBot button in desktop/tablet header; mobile uses MobileBottomNav to guarantee zero header overflow down to 320px */}
                   {header.botButtonVisible && (
                     <button
                       type="button"
@@ -446,11 +452,12 @@ function RootComponent() {
                         setSupportOpen(false);
                         setChatOpen(prev => !prev);
                       }}
-                      className="relative inline-flex items-center justify-center h-9 w-9 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-colors border border-transparent hover:border-border"
+                      className="hidden md:inline-flex relative items-center justify-center h-9 w-9 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors border border-transparent hover:border-border shrink-0"
                       aria-label={header.botButtonLabel || 'Toggle AmirBot'}
+                      title={header.botButtonLabel || 'AmirBot AI Assistant'}
                     >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-                      <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full animate-pulse border border-background"></span>
+                      <Bot className="h-[19px] w-[19px]" aria-hidden="true" />
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-background" />
                     </button>
                   )}
 
@@ -462,39 +469,43 @@ function RootComponent() {
                       setSupportOpen(true);
                     }}
                     aria-label="Open Customer Support"
-                    className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl border border-border bg-secondary/60 hover:bg-accent text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
+                    title="Customer Support"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:px-3 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-                    <span className="hidden md:inline">Customer Support</span>
-                    <span className="hidden sm:inline md:hidden">Support</span>
+                    <Headphones className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                    <span className="hidden lg:inline">Customer Support</span>
+                    <span className="hidden sm:inline lg:hidden">Support</span>
                   </button>
 
                   {header.customButton.visible && (
                     <StorefrontLink
                       href={header.customButton.href}
                       onAction={handleDrawerAction}
-                      className="hidden md:inline-flex items-center justify-center whitespace-nowrap text-xs font-bold border border-border bg-accent hover:bg-accent/80 text-foreground h-9 rounded-full px-3.5 transition-colors"
+                      className="hidden lg:inline-flex items-center justify-center whitespace-nowrap text-xs font-semibold border border-border bg-secondary hover:bg-secondary/80 text-foreground h-9 rounded-full px-3.5 transition-colors"
                     >
                       {header.customButton.label}
                     </StorefrontLink>
                   )}
 
+                  {/* Cart pill in desktop/tablet header; mobile uses MobileBottomNav with live badge to guarantee zero header overflow */}
                   {header.cartButtonVisible && (
                     header.cartButtonHref === 'action:cart' ? (
                       <button
                         type="button"
                         onClick={() => setIsCartOpen(true)}
-                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-bold ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary border border-primary bg-primary hover:bg-primary/90 text-primary-foreground h-9 rounded-full px-4 shadow-sm"
+                        className="hidden md:inline-flex btn-craft-primary h-9 px-4 text-xs sm:text-sm shrink-0"
                       >
-                        {header.cartButtonLabel} ({cartCount})
+                        <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="price-num">{header.cartButtonLabel} ({cartCount})</span>
                       </button>
                     ) : (
                       <StorefrontLink
                         href={header.cartButtonHref}
                         onAction={handleDrawerAction}
-                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-bold ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary border border-primary bg-primary hover:bg-primary/90 text-primary-foreground h-9 rounded-full px-4 shadow-sm"
+                        className="hidden md:inline-flex btn-craft-primary h-9 px-4 text-xs sm:text-sm shrink-0"
                       >
-                        {header.cartButtonLabel} ({cartCount})
+                        <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="price-num">{header.cartButtonLabel} ({cartCount})</span>
                       </StorefrontLink>
                     )
                   )}
@@ -504,23 +515,23 @@ function RootComponent() {
           )}
 
           {/* Main Content */}
-          <main id="main-content" className={`flex-grow flex flex-col w-full min-w-0 ${isAdmin ? '' : 'pb-[calc(4rem+var(--tracker-h,0px))] md:pb-[var(--tracker-h,0px)]'}`}>
+          <main id="main-content" className={`flex-grow flex flex-col w-full min-w-0 ${isAdmin ? '' : 'pb-[var(--tracker-h,0px)]'}`}>
             <Outlet />
           </main>
 
-          {/* Footer: hidden on admin routes */}
+          {/* Footer: hidden on admin routes; pb-24 on mobile guarantees MobileBottomNav never covers Terms/Privacy */}
           {!isAdmin && footer.visible && (
-            <footer aria-label="Site footer" className="border-t border-border bg-card">
+            <footer aria-label="Site footer" className="border-t border-border bg-card pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
               <div className="container py-10 sm:py-14">
                 <div className={`grid gap-8 grid-cols-1 sm:grid-cols-2 ${visibleFooterCols.length > 1 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
                   {footer.sectionOrder.map(secId => renderFooterBlock(secId))}
                 </div>
                 {footer.bottomBarVisible && (
-                  <div className="mt-8 pt-8 border-t border-border/20 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <p className="text-xs text-muted-foreground">
+                  <div className="mt-8 pt-6 border-t border-border/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <p className="text-xs text-muted-foreground text-center sm:text-left">
                       {formatCopyrightText(footer.copyrightText, footer.autoCurrentYear)}
                     </p>
-                    <div className="flex flex-wrap items-center gap-6 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-center gap-5 text-xs text-muted-foreground">
                       <button
                         type="button"
                         data-testid="footer-customer-support-btn"
@@ -529,9 +540,9 @@ function RootComponent() {
                           setSupportOpen(true);
                         }}
                         aria-label="Open Customer Support"
-                        className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1 py-0.5"
+                        className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-1 py-0.5"
                       >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+                        <Headphones className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                         <span>Customer Support</span>
                       </button>
                       {visibleLegalLinks.map(leg => (
@@ -539,7 +550,7 @@ function RootComponent() {
                           key={leg.id}
                           href={leg.href}
                           onAction={handleDrawerAction}
-                          className="hover:text-primary transition-colors"
+                          className="hover:text-primary transition-colors font-medium"
                         >
                           {leg.label}
                         </StorefrontLink>

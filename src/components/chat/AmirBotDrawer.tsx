@@ -1089,7 +1089,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
     <>
       {/* Backdrop */}
       <div 
-        className="fixed inset-0 bg-black/60 z-50 transition-opacity" 
+        className="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-[60] transition-opacity" 
         onClick={onClose} 
         aria-hidden="true" 
       />
@@ -1100,7 +1100,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         aria-modal="true" 
         aria-label="AmirBot Ordering Assistant"
         style={mobileViewport ? { height: `${mobileViewport.height}px`, top: `${mobileViewport.top}px`, bottom: 'auto' } : undefined}
-        className="fixed bottom-0 right-0 w-full sm:w-[440px] md:w-[460px] h-[100dvh] max-h-[100dvh] bg-card text-card-foreground rounded-none sm:rounded-l-3xl shadow-2xl z-50 flex flex-col overflow-hidden sm:border-l border-border"
+        className="fixed bottom-0 right-0 w-full sm:w-[440px] md:w-[460px] h-[100dvh] max-h-[100dvh] bg-card text-card-foreground rounded-none sm:rounded-l-3xl shadow-2xl z-[65] flex flex-col overflow-hidden sm:border-l border-border"
       >
         {/* Floating Toasts */}
         <div className="absolute top-2 left-0 right-0 flex flex-col items-center gap-1.5 pointer-events-none z-50 px-4">
@@ -1110,7 +1110,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
               role="status" 
               aria-live="polite" 
               className={`px-4 py-2 rounded-full text-white text-xs sm:text-sm font-bold shadow-lg pointer-events-auto transition-all ${
-                t.type === 'success' ? 'bg-emerald-700' : t.type === 'error' ? 'bg-rose-700' : 'bg-slate-800'
+                t.type === 'success' ? 'bg-emerald-700' : t.type === 'error' ? 'bg-rose-700' : 'bg-surface-dark'
               }`}
             >
               {t.msg}
@@ -1118,26 +1118,27 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
           ))}
         </div>
 
-        {/* Top Header */}
-        <header className="px-3 py-2.5 sm:p-3.5 bg-primary text-primary-foreground flex justify-between items-center gap-2 rounded-none sm:rounded-tl-3xl shadow-md shrink-0 min-h-[56px]">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-white/20 rounded-full flex items-center justify-center shrink-0">
-              <Bot size={20} className="text-white" aria-hidden="true" />
+        {/* Top Header — Unified Craft Surface (Zero title truncation) */}
+        <header className="px-4 py-3.5 bg-card border-b border-border flex justify-between items-center gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="relative w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm">
+              <Bot size={20} aria-hidden="true" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-card" />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="font-bold text-sm sm:text-base leading-tight flex items-center gap-1.5 min-w-0">
-                <span className="truncate">AmirBot</span>
-                <span className="hidden min-[380px]:inline-flex text-[10px] bg-white/25 px-1.5 py-0.5 rounded-full font-semibold uppercase tracking-wider whitespace-nowrap shrink-0">
-                  AI Assistant
+              <h2 className="font-display font-bold text-base text-foreground leading-tight flex items-center gap-1.5">
+                <span className="whitespace-nowrap">AmirBot</span>
+                <span className="inline-flex text-[10px] bg-secondary text-primary border border-border px-2 py-0.5 rounded-full font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
+                  AI
                 </span>
               </h2>
-              <p className="text-[11px] text-primary-foreground/85 leading-tight mt-0.5 truncate">
-                Conversational Ordering · Lahore
+              <p className="text-[11px] sm:text-xs text-muted-foreground leading-tight mt-0.5 truncate">
+                AI Ordering Assistant
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button 
               type="button"
               onClick={() => {
@@ -1148,26 +1149,25 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
                 }
               }} 
               aria-label="Clear Chat (keeps cart and draft)" 
-              className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 bg-white/15 hover:bg-white/25 rounded-full transition-colors text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 shrink-0"
+              className="h-9 px-2.5 rounded-xl border border-border/80 bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Clear Chat — removes messages only, keeps your cart & draft"
             >
-              <Trash2 size={15} aria-hidden="true" />
-              <span className="hidden sm:inline whitespace-nowrap">Clear Chat</span>
+              <Trash2 size={14} aria-hidden="true" />
+              <span className="hidden min-[380px]:inline whitespace-nowrap">Clear</span>
             </button>
             <button 
               type="button"
               onClick={() => setConfirmReset(true)} 
               aria-label="Start Over (resets session, draft, and cart)" 
-              className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 bg-white/15 hover:bg-white/25 rounded-full transition-colors text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 shrink-0"
+              className="h-9 w-9 rounded-xl border border-border/80 bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Start Over — clears chat, order draft, and empties your cart"
             >
-              <RotateCcw size={15} aria-hidden="true" />
-              <span className="hidden sm:inline whitespace-nowrap">Start Over</span>
+              <RotateCcw size={14} aria-hidden="true" />
             </button>
             <button 
               type="button"
               onClick={onClose} 
-              className="w-9 h-9 inline-flex items-center justify-center hover:bg-white/20 rounded-full transition-colors text-white shrink-0" 
+              className="w-9 h-9 inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary rounded-xl transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" 
               aria-label="Close AmirBot assistant"
               title="Close AmirBot"
             >
@@ -1274,7 +1274,7 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
         )}
 
         {/* Chat History View (Pure Conversational) */}
-        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 pb-4 space-y-3.5 bg-slate-50/50 dark:bg-slate-950/40">
+        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 pb-4 space-y-3.5 bg-background/70">
           {/* Closed Banner */}
           {!shopStatus.open && (
             <div role="alert" className="p-3 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-xl text-xs font-medium leading-relaxed">
@@ -1328,9 +1328,9 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
             {isTyping && (
               <div className="flex justify-start">
                 <div className="bg-card border border-border rounded-2xl rounded-bl-sm px-3.5 py-2.5 shadow-sm flex gap-1">
-                  <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" />
-                  <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce [animation-delay:0.2s]" />
-                  <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce [animation-delay:0.4s]" />
+                  <div className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-bounce" />
+                  <div className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-bounce [animation-delay:0.2s]" />
+                  <div className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-bounce [animation-delay:0.4s]" />
                 </div>
               </div>
             )}
@@ -1687,13 +1687,13 @@ export function AmirBotDrawer({ isOpen, onClose }: Props) {
               }
               disabled={isTyping || isSubmitting}
               maxLength={500}
-              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-border rounded-full px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:opacity-50"
+              className="flex-1 bg-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
             />
             <button
               type="submit"
               aria-label="Send message"
               disabled={!input.trim() || isTyping || isSubmitting}
-              className="w-9 h-9 bg-primary text-primary-foreground rounded-full flex items-center justify-center hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm shrink-0"
+              className="h-10 w-10 bg-primary text-primary-foreground rounded-xl flex items-center justify-center hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm shrink-0"
             >
               <Send size={16} className={input.trim() && !isTyping ? "translate-x-0.5" : ""} />
             </button>

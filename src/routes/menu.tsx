@@ -9,8 +9,8 @@ import { addToCart, buildCartItem } from '../lib/cart';
 import { useShopStatus } from '../hooks/useShopStatus';
 import { usePublishedLayout } from '../lib/layoutContext';
 import { DEFAULT_SITE_LAYOUT } from '../lib/layoutContent';
-import { Search, X } from 'lucide-react';
-import type { Category, MenuItem, CartItem } from '../types';
+import { Search, X, Check, Clock } from 'lucide-react';
+import type { MenuItem, CartItem } from '../types';
 
 export const Route = createFileRoute('/menu')({
   staleTime: 0,
@@ -25,7 +25,7 @@ export const Route = createFileRoute('/menu')({
     return seo({
       title: m.seoTitle,
       description: m.seoDescription,
-      path: '/menu'
+      path: '/menu',
     });
   },
   loader: async () => {
@@ -46,6 +46,11 @@ function MenuPage() {
   const navigate = useNavigate();
   const shopStatus = useShopStatus();
   const activeQuery = (search?.q || '').trim();
+  const [inlineQuery, setInlineQuery] = useState(activeQuery);
+
+  useEffect(() => {
+    setInlineQuery(activeQuery);
+  }, [activeQuery]);
 
   // Sort categories by admin-configured sort_order (deterministic tie-break by name & id)
   const sortedCategories = [...categories].sort((a, b) => {
@@ -61,7 +66,6 @@ function MenuPage() {
   const [modalItem, setModalItem] = useState<MenuItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Measured height of fixed header block (fallback 56px avoids CLS)
   const [fixedHeaderHeight, setFixedHeaderHeight] = useState<number>(56);
   const fixedHeaderRef = useRef<HTMLDivElement>(null);
   const fixedHeaderHeightRef = useRef<number>(56);
@@ -79,24 +83,30 @@ function MenuPage() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Sort items strictly by admin-configured sort_order, with deterministic fallback
+  // Sort items strictly transitively: numbered Deals (Deal 1..20) map cleanly to 10..200
+  // so they always appear in human numeric order alongside admin-configured sort_order in other categories.
+  const extractDealNumber = (name: string): number | null => {
+    const match = String(name || '').trim().match(/^deal\s+(\d+)\b/i);
+    return match ? Number(match[1]) : null;
+  };
+  const getEffectiveSortOrder = (item: MenuItem): number => {
+    const dealNum = extractDealNumber(item.name);
+    if (dealNum !== null) return dealNum * 10;
+    return item.sort_order && item.sort_order > 0 ? item.sort_order : 999999;
+  };
   const sortedItems = [...items].sort((a, b) => {
-    const ao = a.sort_order && a.sort_order > 0 ? a.sort_order : 999999;
-    const bo = b.sort_order && b.sort_order > 0 ? b.sort_order : 999999;
+    const ao = getEffectiveSortOrder(a);
+    const bo = getEffectiveSortOrder(b);
     if (ao !== bo) return ao - bo;
-    if (a.category_id === 'cat_deals' && b.category_id === 'cat_deals') {
-      const numA = parseInt(String((a.name.match(/\d+/) || [0])[0]), 10);
-      const numB = parseInt(String((b.name.match(/\d+/) || [0])[0]), 10);
-      if (numA !== numB) return numA - numB;
-    }
-    const byName = a.name.localeCompare(b.name);
+    const byName = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     return byName !== 0 ? byName : String(a.id).localeCompare(String(b.id));
   });
 
-  // Apply search query filter when /menu?q=... is present
-  const visibleItems = activeQuery
+  // Apply live inline search or URL /menu?q=... search filter immediately
+  const effectiveQuery = inlineQuery.trim() || activeQuery;
+  const visibleItems = effectiveQuery
     ? sortedItems.filter((item) => {
-        const q = activeQuery.toLowerCase();
+        const q = effectiveQuery.toLowerCase();
         return (
           item.name.toLowerCase().includes(q) ||
           (item.description || '').toLowerCase().includes(q) ||
@@ -109,7 +119,6 @@ function MenuPage() {
     visibleItems.some(i => i.category_id === cat.id)
   );
 
-  // Measure fixed block height with ResizeObserver
   useEffect(() => {
     const el = fixedHeaderRef.current;
     if (!el) return;
@@ -125,9 +134,7 @@ function MenuPage() {
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => {
-        measure();
-      });
+      ro = new ResizeObserver(() => measure());
       ro.observe(el);
     }
 
@@ -141,15 +148,12 @@ function MenuPage() {
     };
   }, []);
 
-  // Deep links check on initial mount or category param
   useEffect(() => {
     if (activeQuery) return;
     const params = new URLSearchParams(window.location.search);
     const hash = window.location.hash.replace('#', '');
     const cat = search?.cat || params.get('cat') || hash;
-    const targetCat = (cat && sortedCategories.some(c => c.id === cat)) 
-      ? cat 
-      : '';
+    const targetCat = (cat && sortedCategories.some(c => c.id === cat)) ? cat : '';
     if (targetCat) {
       setTimeout(() => {
         scrollToSection(targetCat, false);
@@ -157,7 +161,6 @@ function MenuPage() {
     }
   }, [activeQuery, search?.cat]);
 
-  // Center chip inside chip scroller container only
   const centerChip = (catId: string, smooth = true) => {
     if (!chipsContainerRef.current) return;
     const chipEl = chipsContainerRef.current.querySelector(`[data-chip="${catId}"]`) as HTMLElement | null;
@@ -168,7 +171,6 @@ function MenuPage() {
     }
   };
 
-  // Programmatic smooth scroll / filter switch
   const scrollToSection = (catId: string, smooth = true) => {
     const prefersReduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const shouldSmooth = smooth && !prefersReduced;
@@ -181,9 +183,9 @@ function MenuPage() {
     }
     centerChip(catId, shouldSmooth);
 
-    const headerH = 64; // 4rem
+    const headerH = 64;
     const fixedH = fixedHeaderHeightRef.current;
-    const targetOffset = headerH + fixedH + 8;
+    const targetOffset = headerH + fixedH + 10;
 
     if (catId === 'all') {
       window.scrollTo({ top: 0, behavior: shouldSmooth ? 'smooth' : 'auto' });
@@ -212,7 +214,6 @@ function MenuPage() {
     scrollLockTimerRef.current = setTimeout(unlock, 700);
   };
 
-  // Scroll-spy: highlight chip following scroll when viewing categorized sections
   useEffect(() => {
     if (activeCategory === 'all') return;
     const handleScroll = () => {
@@ -226,7 +227,7 @@ function MenuPage() {
         const scrollY = window.scrollY;
         const headerH = 64;
         const fixedH = fixedHeaderHeightRef.current;
-        const triggerThreshold = headerH + fixedH + 8;
+        const triggerThreshold = headerH + fixedH + 10;
 
         const scrollBottom = window.innerHeight + scrollY;
         const docHeight = document.documentElement.scrollHeight;
@@ -291,144 +292,202 @@ function MenuPage() {
   };
 
   const clearSearch = () => {
+    setInlineQuery('');
     navigate({ to: '/menu', search: {} });
   };
 
+  const handleInlineSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = inlineQuery.trim();
+    navigate({ to: '/menu', search: cleaned ? { q: cleaned } : {} });
+  };
+
   return (
-    <div 
+    <div
       className="w-full min-w-0 relative"
       style={{ '--menu-fixed-h': `${fixedHeaderHeight}px` } as React.CSSProperties}
     >
       <React.Suspense fallback={null}>
         {modalItem && (
-          <ItemModal 
-            item={modalItem} 
-            isOpen={Boolean(modalItem)} 
-            onClose={() => setModalItem(null)} 
-            onAddToCart={handleModalAdd} 
+          <ItemModal
+            item={modalItem}
+            isOpen={Boolean(modalItem)}
+            onClose={() => setModalItem(null)}
+            onAddToCart={handleModalAdd}
           />
         )}
       </React.Suspense>
-      
-      {/* Page Title, Subtitle & Live Ordering Hours */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-3 space-y-3">
-        <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-          <div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold text-foreground tracking-tight">{menuLayout.heading}</h1>
+
+      {/* Page Header — aligned strictly to the 1400px global container */}
+      <div className="container pt-6 sm:pt-8 pb-4 space-y-4">
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <span className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
+              Freshly Prepared · {visibleItems.length} Items
+            </span>
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-foreground tracking-tight">
+              {menuLayout.heading}
+            </h1>
             {menuLayout.showSubheading && (
-              <p className="text-muted-foreground mt-1 text-sm sm:text-base">
+              <p className="text-muted-foreground text-sm sm:text-base max-w-2xl">
                 {menuLayout.subheading}
               </p>
             )}
           </div>
-          {menuLayout.showHoursBadge && (
-            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border self-start sm:self-auto ${
-              shopStatus.open
-                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
-                : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30'
-            }`}>
-              <span className={`w-2 h-2 rounded-full ${shopStatus.open ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              <span>{shopStatus.open ? `Ordering Open (${shopStatus.hoursDisplay} PKT)` : `Closed · Opens ${shopStatus.opensAtLabel} PKT`}</span>
-            </div>
-          )}
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {/* Inline Quick Search */}
+            <form onSubmit={handleInlineSearchSubmit} className="relative flex-1 sm:w-64 lg:w-72">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+              <input
+                type="search"
+                value={inlineQuery}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setInlineQuery(v);
+                  if (!v.trim() && activeQuery) {
+                    navigate({ to: '/menu', search: {} });
+                  }
+                }}
+                placeholder="Search burgers, deals, pizza..."
+                aria-label="Filter menu items"
+                className="w-full h-10 pl-10 pr-9 rounded-full bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
+              />
+              {inlineQuery && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label="Clear menu search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </form>
+
+            {menuLayout.showHoursBadge && (
+              <div
+                className={`inline-flex items-center gap-2 px-3.5 h-10 rounded-full text-xs font-semibold border self-start sm:self-auto whitespace-nowrap ${
+                  shopStatus.open
+                    ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border-emerald-500/25'
+                    : 'bg-amber-500/10 text-amber-900 dark:text-amber-300 border-amber-500/25'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{shopStatus.open ? `Open (${shopStatus.hoursDisplay})` : `Closed · Opens ${shopStatus.opensAtLabel}`}</span>
+              </div>
+            )}
+          </div>
         </header>
 
         {!shopStatus.open && (
-          <div role="status" className="p-3 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-2xl text-xs sm:text-sm font-medium">
+          <div role="status" className="p-3.5 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-2xl text-xs sm:text-sm font-medium leading-relaxed">
             {shopStatus.closedMessage}
           </div>
         )}
 
-        {activeQuery && (
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-card border border-primary/40 rounded-2xl shadow-sm">
+        {effectiveQuery && (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-card border border-primary/35 rounded-2xl shadow-sm">
             <div className="flex items-center gap-2 text-sm">
               <Search size={16} className="text-primary shrink-0" aria-hidden="true" />
               <span>
-                Showing <strong className="text-foreground">{visibleItems.length}</strong> result{visibleItems.length === 1 ? '' : 's'} for{' '}
-                <strong className="text-primary">&ldquo;{activeQuery}&rdquo;</strong>
+                Showing <strong className="price-num text-foreground">{visibleItems.length}</strong> result{visibleItems.length === 1 ? '' : 's'} for{' '}
+                <strong className="text-primary">&ldquo;{effectiveQuery}&rdquo;</strong>
               </span>
             </div>
             <button
               type="button"
               onClick={clearSearch}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent hover:bg-accent/80 text-foreground text-xs font-bold transition-colors"
+              className="btn-craft-secondary h-8 px-3.5 text-xs"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={13} aria-hidden="true" />
               Clear Search
             </button>
           </div>
         )}
       </div>
 
-      {/* Sticky Chip Row */}
+      {/* Sticky Category Bar */}
       {visibleCategories.length > 0 && (
-        <div 
+        <div
           ref={fixedHeaderRef}
-          className="menu-fixed-wrapper sticky top-16 z-40 w-full min-w-0 bg-background border-b border-border shadow-sm"
+          className="menu-fixed-wrapper sticky top-16 z-40 w-full min-w-0 bg-background/95 backdrop-blur-md border-y border-border/80 shadow-[0_2px_10px_-6px_rgba(28,25,23,0.12)]"
         >
-          <nav aria-label="Menu categories" className="menu-chip-bar max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 relative min-w-0">
-            <div 
+          <nav aria-label="Menu categories" className="menu-chip-bar container py-2.5 relative min-w-0">
+            <div
               ref={chipsContainerRef}
-              className="flex items-center gap-2 overflow-x-auto overscroll-x-contain snap-x py-1"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              className="flex items-center gap-2 overflow-x-auto overscroll-x-contain snap-x py-0.5 pr-8 scrollbar-hide"
             >
               <button
                 type="button"
                 data-chip="all"
                 aria-current={activeCategory === 'all' ? 'true' : undefined}
                 onClick={() => scrollToSection('all')}
-                className={`min-h-[42px] h-[42px] sm:min-h-[38px] sm:h-[38px] px-4 sm:px-5 flex items-center justify-center rounded-full font-bold text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0 select-none ${
+                className={`h-9 sm:h-10 px-4 sm:px-5 flex items-center justify-center rounded-full font-semibold text-xs sm:text-sm whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 select-none ${
                   activeCategory === 'all'
                     ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'bg-card text-muted-foreground border border-border hover:bg-accent hover:text-foreground'
+                    : 'bg-card text-muted-foreground border border-border hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 All Products
               </button>
               {visibleCategories.map(cat => (
-                <a 
+                <a
                   key={cat.id}
                   href={`#${cat.id}`}
                   data-chip={cat.id}
                   aria-current={activeCategory === cat.id ? 'true' : undefined}
-                  onClick={(e) => { e.preventDefault(); scrollToSection(cat.id); }}
-                  className={`min-h-[42px] h-[42px] sm:min-h-[38px] sm:h-[38px] px-4 sm:px-5 flex items-center justify-center rounded-full font-bold text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0 select-none ${
-                    activeCategory === cat.id 
-                      ? 'bg-primary text-primary-foreground shadow-sm' 
-                      : 'bg-card text-muted-foreground border border-border hover:bg-accent hover:text-foreground'
+                  onClick={(e) => {
+                    e.preventDefault();
+                    scrollToSection(cat.id);
+                  }}
+                  className={`h-9 sm:h-10 px-4 sm:px-5 flex items-center justify-center rounded-full font-semibold text-xs sm:text-sm whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 select-none ${
+                    activeCategory === cat.id
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'bg-card text-muted-foreground border border-border hover:bg-secondary hover:text-foreground'
                   }`}
                 >
                   {cat.name}
                 </a>
               ))}
             </div>
+            {/* Right-edge scroll affordance fade */}
+            <div
+              className="pointer-events-none absolute right-4 top-2 bottom-2 w-10 bg-gradient-to-l from-background to-transparent lg:hidden"
+              aria-hidden="true"
+            />
           </nav>
         </div>
       )}
 
-      {/* Menu Sections (Phone: 1, Tablet: 3, Desktop: 4) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-12 sm:space-y-14 pb-12 w-full min-w-0">
+      {/* Menu Grid — aligned cleanly to 1400px container; 1-col at 320px, 2-col at 350px+, 3-col tablet, 4-col desktop */}
+      <div className="container py-6 sm:py-8 space-y-12 pb-14 w-full min-w-0">
         {visibleCategories.length === 0 ? (
-          <div className="text-center py-16 bg-card border border-border rounded-3xl p-6 space-y-4">
-            <p className="text-lg font-bold text-foreground">
+          <div className="card-craft text-center py-16 px-6 space-y-4 max-w-lg mx-auto">
+            <p className="font-display text-lg font-bold text-foreground">
               {menuLayout.emptySearchTitle} {activeQuery ? `"${activeQuery}"` : ''}
             </p>
             <p className="text-sm text-muted-foreground">{menuLayout.emptySearchSubtitle}</p>
             <button
               type="button"
               onClick={clearSearch}
-              className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-bold px-6 py-2.5 rounded-full hover:bg-primary/90 transition-colors"
+              className="btn-craft-primary h-11 px-6 text-sm"
             >
               Show Full Menu
             </button>
           </div>
         ) : activeCategory === 'all' ? (
-          <section aria-labelledby="h-all-products" className="space-y-4 sm:space-y-6 w-full min-w-0">
-            <div className="flex items-baseline gap-4">
-              <h2 id="h-all-products" className="text-xl sm:text-3xl font-bold text-foreground">All Products</h2>
-              <div className="h-px bg-border flex-1"></div>
+          <section aria-labelledby="h-all-products" className="space-y-5 w-full min-w-0">
+            <div className="flex items-center gap-4">
+              <h2 id="h-all-products" className="font-display text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
+                All Products
+              </h2>
+              <div className="h-px bg-border flex-1" />
+              <span className="price-num text-xs font-semibold text-muted-foreground">
+                {visibleItems.length} items
+              </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-5 lg:gap-6">
+            <div className="grid grid-cols-1 min-[350px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
               {visibleItems.map((item, itemIdx) => (
                 <ThreeDMenuCard
                   key={item.id}
@@ -444,24 +503,29 @@ function MenuPage() {
             const catItems = visibleItems.filter(i => i.category_id === cat.id);
             if (catItems.length === 0) return null;
             return (
-              <section 
-                key={cat.id} 
-                id={cat.id} 
+              <section
+                key={cat.id}
+                id={cat.id}
                 aria-labelledby={`h-${cat.id}`}
-                className="space-y-4 sm:space-y-6 w-full min-w-0"
+                className="space-y-5 w-full min-w-0"
                 style={{
-                  scrollMarginTop: `calc(4rem + var(--menu-fixed-h, 56px) + 0.75rem)`
+                  scrollMarginTop: `calc(4rem + var(--menu-fixed-h, 56px) + 0.75rem)`,
                 }}
               >
-                <div className="flex items-baseline gap-4">
-                  <h2 id={`h-${cat.id}`} className="text-xl sm:text-3xl font-bold text-foreground">{cat.name}</h2>
-                  <div className="h-px bg-border flex-1"></div>
+                <div className="flex items-center gap-4">
+                  <h2 id={`h-${cat.id}`} className="font-display text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
+                    {cat.name}
+                  </h2>
+                  <div className="h-px bg-border flex-1" />
+                  <span className="price-num text-xs font-semibold text-muted-foreground">
+                    {catItems.length} {catItems.length === 1 ? 'item' : 'items'}
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-5 lg:gap-6">
+                <div className="grid grid-cols-1 min-[350px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
                   {catItems.map((item, itemIdx) => (
-                    <ThreeDMenuCard 
-                      key={item.id} 
-                      item={item} 
+                    <ThreeDMenuCard
+                      key={item.id}
+                      item={item}
                       onAddToCart={handleAddToCart}
                       priority={catIdx === 0 && itemIdx < 4}
                     />
@@ -473,17 +537,15 @@ function MenuPage() {
         )}
       </div>
 
-      {/* Toast Notification (positioned above mobile bottom nav) */}
+      {/* Toast Notification (positioned cleanly above mobile bottom nav) */}
       {toastMessage && (
-        <div 
+        <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+0.75rem)] md:bottom-6 left-1/2 -translate-x-1/2 z-[80] bg-emerald-700 text-white px-5 py-3 rounded-full shadow-xl font-bold flex items-center gap-2 text-sm animate-in slide-in-from-bottom-4 fade-in duration-300"
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-6 left-1/2 -translate-x-1/2 z-[80] bg-emerald-700 text-white px-5 py-3 rounded-full shadow-xl font-semibold flex items-center gap-2 text-sm animate-in slide-in-from-bottom-4 fade-in duration-200 max-w-[92vw]"
         >
-          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{toastMessage}</span>
+          <Check className="h-4 w-4 shrink-0 stroke-[3]" aria-hidden="true" />
+          <span className="truncate">{toastMessage}</span>
         </div>
       )}
     </div>

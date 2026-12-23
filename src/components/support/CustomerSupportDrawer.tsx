@@ -391,27 +391,27 @@ export function CustomerSupportDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-support-heading"
-        className="relative flex flex-col w-full max-w-md h-[100dvh] max-h-full bg-card text-card-foreground border-l border-border shadow-2xl"
+        className="relative flex flex-col w-full max-w-md h-[100dvh] max-h-full bg-card text-card-foreground border-l border-border rounded-none sm:rounded-l-3xl shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <header className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border bg-secondary/40">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
-              <Headphones className="h-5 w-5" aria-hidden="true" />
+        <header className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border bg-card shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+              <Headphones className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <h2
                 id="customer-support-heading"
-                className="font-display text-base font-bold leading-tight truncate"
+                className="font-display text-sm sm:text-base font-bold leading-tight truncate text-foreground"
               >
                 Customer Support
               </h2>
-              <p className="text-xs text-muted-foreground truncate">
-                Orders, payments, delivery &amp; support issues
+              <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
+                Orders, payments &amp; delivery help
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -422,11 +422,10 @@ export function CustomerSupportDrawer({
               disabled={!hasConversationMessages || sending || clearing}
               title={hasConversationMessages ? 'Clear current support conversation' : 'No messages to clear'}
               aria-label="Clear Chat"
-              className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl border border-border/70 bg-background/80 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 disabled:pointer-events-none"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl border border-border/70 bg-background/80 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 disabled:pointer-events-none"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Clear Chat</span>
-              <span className="sm:hidden">Clear</span>
             </button>
             <button
               type="button"
