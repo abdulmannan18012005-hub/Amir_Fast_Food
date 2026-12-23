@@ -18,10 +18,12 @@
 ├── src/                         # React 19 + TanStack Router SPA (Vercel Static)
 │   ├── lib/apiClient.ts         # Cross-origin fetch client + direct Cloudinary uploader
 │   ├── lib/backendApi.ts        # Typed API endpoints targeting VITE_API_BASE_URL
+│   ├── lib/photoCatalog.ts      # Local WebP storefront photo catalog + Cloudinary-safe resolver
 │   ├── components/              # AmirBotDrawer, PinGate, CustomerSupportDrawer, Admin UI
 │   └── routes/                  # Storefront & Admin pages
+├── photos/                      # 60 optimized WebP storefront photographs + photo-manifest.json
 ├── docs/sql/                    # PostgreSQL migrations (including 20261203_07_integration_outbox.sql)
-├── infra/local-stack/           # Docker Compose (Chatwoot CE, n8n, WAHA Core, Postgres+pgvector, Redis)
+├── infra/                       # Self-hosted Docker Compose stacks (local-stack/, aws-prod/, oracle-prod/)
 ├── automation/n8n/workflows/    # Secret-free exportable n8n workflow templates
 └── scripts/                     # OAuth2 Gmail helper, Cloudinary media migrator, test & backup scripts
 ```

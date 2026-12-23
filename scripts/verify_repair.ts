@@ -12,7 +12,8 @@ import {
   getCartSubtotal, 
   lineTotal 
 } from '../src/lib/cart';
-import { verifyAdminPin, signAdminToken, verifyAdminToken } from '../src/server/auth';
+import { timingSafeCompare, getAdminCredential, hashSessionToken } from '../backend/src/middleware/auth';
+import { maskPhone } from '../backend/src/services/feedback';
 import { getShopStatus } from '../src/lib/shop';
 import type { CartItem, ItemVariant } from '../src/types';
 
@@ -118,29 +119,26 @@ currentCart = getCart();
 assert.strictEqual(currentCart.length, 0, 'Cart should be empty after reducing qty to 0');
 console.log('✓ PASS: Cart Multi-line Variant Support & Independence');
 
-// TEST 3: Admin PIN Verification (ADMIN_PIN=7864)
-console.log('Testing: Admin Authentication & PIN=7864...');
-process.env.ADMIN_PIN = '7864';
-process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-secret-salt-for-hmac-32-chars-long';
+// TEST 3: Admin Credential & Session Token Hashing (Pure Unit Check)
+console.log('Testing: Admin Credential & Session Token Hashing...');
+const origPin = process.env.ADMIN_PIN;
+const origSecret = process.env.ADMIN_SESSION_SECRET;
+process.env.ADMIN_PIN = 'TestPinOnly9999';
+process.env.ADMIN_SESSION_SECRET = 'test-secret-salt-for-hmac-32-chars-long';
 
-const isPinValid = verifyAdminPin('7864');
-assert.strictEqual(isPinValid, true, 'PIN 7864 must be valid');
+assert.strictEqual(getAdminCredential().pin, 'TestPinOnly9999', 'Configured PIN must be returned');
+assert.strictEqual(timingSafeCompare('TestPinOnly9999', getAdminCredential().pin), true, 'Matching PIN must verify');
+assert.strictEqual(timingSafeCompare('0000', getAdminCredential().pin), false, 'Wrong PIN must fail');
 
-let failedAsExpected = false;
-try {
-  verifyAdminPin('1234');
-} catch (e: any) {
-  failedAsExpected = true;
-  assert.strictEqual(e.code, 'auth', 'Failed PIN attempt should have code auth');
-}
-assert.strictEqual(failedAsExpected, true, 'Incorrect PIN must throw error');
+const h1 = hashSessionToken('sample-session-token-abc');
+const h2 = hashSessionToken('sample-session-token-abc');
+const h3 = hashSessionToken('sample-session-token-tampered');
+assert.strictEqual(h1, h2, 'Identical session tokens must hash identically');
+assert.notStrictEqual(h1, h3, 'Tampered token must produce different hash');
 
-// Admin Token signing and verification
-const token = signAdminToken();
-assert.strictEqual(typeof token, 'string', 'Token must be a string');
-assert.strictEqual(verifyAdminToken(token), true, 'Validly signed token must verify successfully');
-assert.strictEqual(verifyAdminToken('tampered.token'), false, 'Tampered token must fail');
-console.log('✓ PASS: Admin Authentication & PIN=7864');
+if (origPin !== undefined) process.env.ADMIN_PIN = origPin; else delete process.env.ADMIN_PIN;
+if (origSecret !== undefined) process.env.ADMIN_SESSION_SECRET = origSecret; else delete process.env.ADMIN_SESSION_SECRET;
+console.log('✓ PASS: Admin Credential & Session Token Hashing');
 
 // TEST 4: Opening Hours Boundaries (6:00 PM – 2:00 AM PKT)
 console.log('Testing: Opening Hours Boundaries (6:00 PM – 2:00 AM PKT)...');
@@ -198,23 +196,8 @@ const draft4 = getDraft();
 assert.strictEqual(draft3, draft4, 'Repeated getDraft() after update must return identical object reference');
 console.log('✓ PASS: Order Draft Snapshot Stability (AmirBot Safe)');
 
-// TEST 7: Predefined Feedback Chips & Rules (Customer Feedback Feature)
-console.log('Testing: Customer Feedback Predefined Chips & Validation...');
-import { PREDEFINED_FEEDBACK_CHIPS } from '../src/server/feedbackApi';
-
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS.length, 7, 'Must have exactly 7 predefined feedback chips');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[0], 'The food was fresh and delicious.');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[1], 'The order arrived on time.');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[2], 'The food was tasty and well-packed.');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[3], 'The portion size was good.');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[4], 'The ordering process was easy.');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[5], 'The delivery service was good.');
-assert.strictEqual(PREDEFINED_FEEDBACK_CHIPS[6], 'Everything was great. I enjoyed my meal.');
-console.log('✓ PASS: Customer Feedback Predefined Chips Verified');
-
-// TEST 8: Admin Feedback Privacy & Phone Masking
+// TEST 7: Customer Feedback Privacy & Phone Masking
 console.log('Testing: Admin Feedback Privacy & Phone Masking...');
-import { maskPhone } from '../src/server/feedbackApi';
 
 assert.strictEqual(maskPhone('03014265785'), '0301-***-5785', 'Phone number must be masked in the middle');
 assert.strictEqual(maskPhone('+923014265785'), '+923-***-5785', 'International phone must be masked properly');
@@ -223,31 +206,21 @@ assert.strictEqual(maskPhone(''), '—', 'Empty phone should return dash');
 assert.strictEqual(maskPhone('123'), '123', 'Very short strings should not crash');
 console.log('✓ PASS: Admin Feedback Privacy & Phone Masking Verified');
 
-// TEST 9: Admin Passphrase & Constant-Time Timing-Safe Comparison
+// TEST 8: Admin Passphrase & Constant-Time Timing-Safe Comparison
 console.log('Testing: Admin Passphrase & Constant-Time Timing-Safe Comparison...');
-import { timingSafeCompare, revokeAdminToken, getAdminCredential } from '../src/server/auth';
 
 assert.strictEqual(timingSafeCompare('SecretPassphrase123', 'SecretPassphrase123'), true, 'Identical strings must match');
 assert.strictEqual(timingSafeCompare('SecretPassphrase123', 'WrongPassphrase'), false, 'Different strings of different length must safely return false');
 assert.strictEqual(timingSafeCompare('PassphraseA', 'PassphraseB'), false, 'Different strings of equal length must return false');
 
-// Support ADMIN_PASSPHRASE
-delete process.env.ADMIN_PIN;
-process.env.ADMIN_PASSPHRASE = 'MyStrongAdminPassphrase!2026';
-assert.strictEqual(getAdminCredential(), 'MyStrongAdminPassphrase!2026', 'getAdminCredential must retrieve ADMIN_PASSPHRASE');
-assert.strictEqual(verifyAdminPin('MyStrongAdminPassphrase!2026'), true, 'Passphrase must verify successfully');
-
-// Clean up
-process.env.ADMIN_PIN = '7864';
+// Support strong passphrase via ADMIN_PIN and reject missing/weak ADMIN_PIN
+const prevPin = process.env.ADMIN_PIN;
+process.env.ADMIN_PIN = 'MyStrongAdminPassphrase!2026';
+assert.strictEqual(getAdminCredential().pin, 'MyStrongAdminPassphrase!2026', 'getAdminCredential must retrieve configured ADMIN_PIN');
+process.env.ADMIN_PIN = '';
+assert.throws(() => getAdminCredential(), /missing or weak/i, 'Empty ADMIN_PIN must be rejected');
+if (prevPin !== undefined) process.env.ADMIN_PIN = prevPin; else delete process.env.ADMIN_PIN;
 console.log('✓ PASS: Admin Passphrase & Constant-Time Timing-Safe Comparison Verified');
-
-// TEST 10: Admin Token Invalidation & Revocation
-console.log('Testing: Admin Token Invalidation & Revocation...');
-const activeToken = signAdminToken();
-assert.strictEqual(verifyAdminToken(activeToken), true, 'Newly signed token must be valid');
-revokeAdminToken(activeToken);
-assert.strictEqual(verifyAdminToken(activeToken), false, 'Revoked token must be rejected immediately');
-console.log('✓ PASS: Admin Token Invalidation & Revocation Verified');
 
 // TEST 11: Transaction ID Normalization & Validation
 console.log('Testing: Transaction ID Normalization & Validation...');

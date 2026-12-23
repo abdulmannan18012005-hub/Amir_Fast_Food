@@ -1,0 +1,41 @@
+{
+	# Explicit HTTP block below serves Let's Encrypt HTTP-01 challenges AND redirects all other HTTP traffic to HTTPS.
+	auto_https disable_redirects
+}
+
+# Port 80: Serve acme.sh HTTP-01 validation tokens for zero-downtime 3-day renewals,
+# and permanently redirect all other requests to HTTPS on the Oracle Reserved Public IP.
+http://{$ORACLE_PUBLIC_IP} {
+	handle /.well-known/acme-challenge/* {
+		root * /var/www/acme-challenge
+		file_server
+	}
+	handle {
+		redir https://{$ORACLE_PUBLIC_IP}{uri} permanent
+	}
+}
+
+# Port 443: Direct Oracle Reserved Public IP HTTPS using Let's Encrypt short-lived IP certificate
+# managed automatically by acme.sh (renewed every 3 days with hot caddy reload).
+# ONLY Chatwoot is exposed here. n8n, WAHA, PostgreSQL, and Redis remain 100% private.
+https://{$ORACLE_PUBLIC_IP} {
+	tls /certs/fullchain.pem /certs/privkey.pem
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy chatwoot-web:3000 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Ssl on
+		header_up X-Real-IP {remote_host}
+		transport http {
+			read_timeout 120s
+			write_timeout 120s
+		}
+	}
+}

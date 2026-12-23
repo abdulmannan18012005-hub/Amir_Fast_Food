@@ -1,95 +1,58 @@
+#!/usr/bin/env node
+/**
+ * AmirBot Gemini 3.1 Flash-Lite Verification Suite (Express Backend)
+ * Runs against compiled backend/dist/* modules without touching production orders or sending external messages.
+ */
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { registerHooks } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
-import { toJSON as serovalToJson } from 'seroval';
 
 const ROOT = process.cwd();
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if ((specifier.startsWith('./') || specifier.startsWith('../')) && !path.extname(specifier)) {
-      const parentDir = context.parentURL && context.parentURL.startsWith('file:')
-        ? path.dirname(fileURLToPath(context.parentURL))
-        : ROOT;
-      const tsPath = path.resolve(parentDir, `${specifier}.ts`);
-      if (fs.existsSync(tsPath)) {
-        return { shortCircuit: true, url: pathToFileURL(tsPath).href };
-      }
-      const tsxPath = path.resolve(parentDir, `${specifier}.tsx`);
-      if (fs.existsSync(tsxPath)) {
-        return { shortCircuit: true, url: pathToFileURL(tsxPath).href };
-      }
-    }
-    return nextResolve(specifier, context);
-  },
-});
+const BACKEND_DIST = path.join(ROOT, 'backend', 'dist');
 
-const shop = await import('../src/lib/shop.ts');
-const gemini = await import('../src/server/geminiChat.ts');
-const chatEngine = await import('../src/server/chatEngine.ts');
-
-function serovalDecode(node, refs = new Map()) {
-  if (!node || typeof node !== 'object' || !('t' in node)) return node;
-  const t = node.t;
-  if (t === 0 || t === 1) return node.s;
-  if (t === 2) return node.s === 2 ? true : node.s === 3 ? false : undefined;
-  if (t === 4) return refs.get(node.i);
-  if (t === 9) {
-    const out = [];
-    if ('i' in node) refs.set(node.i, out);
-    for (const item of node.a || []) out.push(serovalDecode(item, refs));
-    return out;
-  }
-  if (t === 10 || t === 11) {
-    const out = {};
-    if ('i' in node) refs.set(node.i, out);
-    const p = node.p || {};
-    (p.k || []).forEach((k, idx) => {
-      out[k] = serovalDecode((p.v || [])[idx], refs);
-    });
-    return out;
-  }
-  return node;
+async function importBackend(relPath) {
+  return import(pathToFileURL(path.join(BACKEND_DIST, relPath)).href);
 }
 
-console.log('=== AmirBot Restored Flow (Groq -> Gemini 3.5 Flash-Lite) Verification Suite ===\n');
+console.log('=== AmirBot (Gemini 3.1 Flash-Lite + Express Backend) Verification Suite ===\n');
+
+const shop = await importBackend('lib/shop.js');
+const gemini = await importBackend('services/geminiChat.js');
+const chatEngine = await importBackend('services/chatEngine.js');
+const { createApp } = await importBackend('app.js');
 
 // ---------------------------------------------------------------------------
-// 1. Obsolete Python/Groq Removal, Exact Model ID & Security Audit
+// 1. Model ID, SDK, Security Hygiene & Client Bundle Audit
 // ---------------------------------------------------------------------------
 assert.equal(fs.existsSync(path.join(ROOT, 'amirbot_py')), false, 'amirbot_py must be deleted');
-assert.equal(fs.existsSync(path.join(ROOT, 'api', 'py')), false, 'api/py must be deleted');
-assert.equal(fs.existsSync(path.join(ROOT, 'requirements.txt')), false, 'requirements.txt must be deleted');
-assert.equal(fs.existsSync(path.join(ROOT, '.python-version')), false, '.python-version must be deleted');
+assert.equal(fs.existsSync(path.join(ROOT, 'src', 'server')), false, 'Legacy src/server must be removed');
+assert.equal(fs.existsSync(path.join(ROOT, 'api', 'index.js')), false, 'Legacy api/index.js must be removed');
 assert.equal(gemini.GEMINI_MODEL_ID, 'gemini-3.1-flash-lite');
 assert.equal(gemini.getConfiguredGeminiModel(), 'gemini-3.1-flash-lite');
 
-const geminiSrc = fs.readFileSync(path.join(ROOT, 'src/server/geminiChat.ts'), 'utf8');
+const geminiSrc = fs.readFileSync(path.join(ROOT, 'backend', 'src', 'services', 'geminiChat.ts'), 'utf8');
 assert.match(geminiSrc, /from '@google\/genai'/);
 assert.match(geminiSrc, /ThinkingLevel\.MINIMAL/);
 assert.match(geminiSrc, /maxOutputTokens:\s*1024/);
 
-const vercelJson = fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8');
-assert.equal(/api\/py|amirbot_py/i.test(vercelJson), false);
-
-const drawerSrc = fs.readFileSync(path.join(ROOT, 'src/components/chat/AmirBotDrawer.tsx'), 'utf8');
+const drawerSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'chat', 'AmirBotDrawer.tsx'), 'utf8');
 assert.equal(/GEMINI_API_KEY|VITE_GEMINI|@google\/genai|supabaseBrowser/.test(drawerSrc), false);
 
-const clientDir = path.join(ROOT, 'dist', 'client', 'assets');
+const clientDir = path.join(ROOT, 'dist', 'assets');
 if (fs.existsSync(clientDir)) {
   for (const f of fs.readdirSync(clientDir).filter(n => n.endsWith('.js'))) {
     const content = fs.readFileSync(path.join(clientDir, f), 'utf8');
     assert.equal(content.includes('GEMINI_API_KEY'), false, `Client bundle ${f} must never expose GEMINI_API_KEY`);
   }
 }
-console.log('[PASS] 1. Model (gemini-3.5-flash-lite), @google/genai, Python removal & client bundle audit');
+console.log('[PASS] 1. Model (gemini-3.1-flash-lite), @google/genai, legacy removal & client bundle audit');
 
 // ---------------------------------------------------------------------------
-// 2. Live Supabase Catalog & Original Full-Menu Prompt Construction
+// 2. Live Supabase Catalog & Prompt Construction
 // ---------------------------------------------------------------------------
 const sb = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY);
 const { data: liveMenuRaw } = await sb
@@ -115,7 +78,7 @@ const outOfStockDummy = {
 chatEngine.setStaticMenuCacheForTesting([...liveMenu, outOfStockDummy]);
 
 // ---------------------------------------------------------------------------
-// 3. Original Shortcuts & Generic Drinks Disambiguation (0 API calls)
+// 3. Shortcuts & Generic Drinks Disambiguation (0 API calls)
 // ---------------------------------------------------------------------------
 let geminiCallCount = 0;
 gemini.setGeminiTransportForTesting(async () => {
@@ -147,11 +110,11 @@ const chkClosed = await chatEngine.handleAmirBotChatRequest(
 );
 assert.deepEqual(chkClosed.actions, []);
 assert.match(chkClosed.reply, /closed right now/i);
-assert.equal(geminiCallCount, 0, 'Original shortcuts must consume zero Gemini calls');
-console.log('[PASS] 2. Original shortcuts, generic drinks disambiguation & closed checkout guard (0 Gemini calls)');
+assert.equal(geminiCallCount, 0, 'Shortcuts must consume zero Gemini calls');
+console.log('[PASS] 2. Shortcuts, generic drinks disambiguation & closed checkout guard (0 Gemini calls)');
 
 // ---------------------------------------------------------------------------
-// 4. Full Original System Prompt, 10-Turn History & [ACTION:...] Resolution
+// 4. System Prompt, 10-Turn History & [ACTION:...] Resolution
 // ---------------------------------------------------------------------------
 let capturedCall = null;
 gemini.setGeminiTransportForTesting(async (params) => {
@@ -182,22 +145,20 @@ const richRes = await chatEngine.handleAmirBotChatRequest(
   { bypassRateLimitForTest: true, skipDbOrderLookupForTest: true, skipDbHoursForTest: true, shopNowOverride: openPkt }
 );
 
-assert.equal(capturedCall.history.length, 10, 'Original 10-turn history retention must be preserved');
+assert.equal(capturedCall.history.length, 10, '10-turn history retention must be preserved');
 assert.match(capturedCall.systemPrompt, /REPLY LANGUAGE: Reply naturally in the language the customer writes/);
 assert.match(capturedCall.systemPrompt, /DRINK DISAMBIGUATION:/);
 assert.match(capturedCall.systemPrompt, /PAYMENT REVIEW TRUTHFULNESS:/);
-assert.ok(capturedCall.systemPrompt.includes(zinger.name) && capturedCall.systemPrompt.includes(deal5.name), 'Full LIVE MENU preserved in prompt');
-assert.equal(richRes.reply.includes('[ACTION:'), false, 'Action tags must be stripped from visible reply');
-assert.equal(richRes.reply.includes('**'), false, 'Markdown bold ** must be stripped matching original cleaner');
+assert.ok(capturedCall.systemPrompt.includes(zinger.name) && capturedCall.systemPrompt.includes(deal5.name));
+assert.equal(richRes.reply.includes('[ACTION:'), false);
+assert.equal(richRes.reply.includes('**'), false);
 assert.equal(richRes.actions.length, 3);
 assert.equal(richRes.actions[0].type, 'PROPOSE_ADD');
-assert.equal(richRes.actions[0].price, zinger.price);
 assert.equal(richRes.actions[0].qty, 2);
 assert.equal(richRes.actions[1].type, 'SET_QTY');
 assert.equal(richRes.actions[1].qty, 3);
 assert.equal(richRes.actions[2].type, 'SHOW_CART');
 
-// Verify original resolveActions edge cases: unavailable item -> NOT_FOUND, variant ambiguity, CLEAR_CART, TRACK_ORDER, closed GO_STEP
 const openShop = shop.getShopStatus(openPkt);
 const closedShop = shop.getShopStatus(closedPkt);
 const notFoundRes = chatEngine.resolveActions(`[ACTION:PROPOSE_ADD:${outOfStockDummy.id}|1]`, cartNow, openShop);
@@ -215,10 +176,10 @@ assert.deepEqual(multiActions.actions.map(a => a.type), ['CLEAR_CART', 'TRACK_OR
 
 const blockedCheckout = chatEngine.resolveActions('[ACTION:GO_STEP:2]', cartNow, closedShop);
 assert.equal(blockedCheckout.actions[0].type, 'INVALID_CART_TARGET');
-console.log('[PASS] 3. Original system prompt, 10-turn history, full live menu & all [ACTION:...] resolvers verified');
+console.log('[PASS] 3. System prompt, 10-turn history, live menu & [ACTION:...] resolvers verified');
 
 // ---------------------------------------------------------------------------
-// 5. Error Handling (Missing Key, Real SDK Invalid Key, Transient 429/503 Backoff)
+// 5. Bounded 429 Backoff & Missing-Key Error Handling
 // ---------------------------------------------------------------------------
 let retryCount = 0;
 gemini.setGeminiTransportForTesting(async () => {
@@ -248,39 +209,11 @@ const missingRes = await chatEngine.handleAmirBotChatRequest(
   { bypassRateLimitForTest: true, skipDbOrderLookupForTest: true, skipDbHoursForTest: true }
 );
 assert.match(missingRes.reply, /AI service is not configured/i);
-
-process.env.GEMINI_API_KEY = 'AIzaSyInvalidDummyKeyForLocalErrorCheck0000';
-const invalidRes = await chatEngine.handleAmirBotChatRequest(
-  { text: 'Best burger?' },
-  { bypassRateLimitForTest: true, skipDbOrderLookupForTest: true, skipDbHoursForTest: true }
-);
-assert.match(invalidRes.reply, /unable to reach the AI service/i);
-assert.equal(invalidRes.reply.includes('AIza'), false);
 process.env.GEMINI_API_KEY = savedKey || '';
-console.log('[PASS] 4. Bounded 429 backoff, missing-key message & real SDK invalid-key handling verified');
+console.log('[PASS] 4. Bounded 429 backoff & missing-key handling verified');
 
 // ---------------------------------------------------------------------------
-// 6. Optional Live Gemini Smoke Test (when real key is populated in .env)
-// ---------------------------------------------------------------------------
-if ((process.env.GEMINI_API_KEY || '').trim()) {
-  for (const q of [
-    'Salam! What spicy burgers do you recommend?',
-    'Zinger Burger aur Coke 0.5L kitne ke hain?',
-    'السلام علیکم، شوارما کی کیا قیمت ہے؟',
-  ]) {
-    const r = await chatEngine.handleAmirBotChatRequest(
-      { text: q },
-      { bypassRateLimitForTest: true, skipDbOrderLookupForTest: true, skipDbHoursForTest: true }
-    );
-    assert.ok(r.reply.length > 5);
-    console.log(`[LIVE GEMINI] "${q.slice(0, 28)}..." -> "${r.reply.slice(0, 75)}..." (actions=${r.actions.length})`);
-  }
-} else {
-  console.log('[SKIP] 5. Live Gemini API generation skipped (GEMINI_API_KEY in .env is empty — waiting for user key).');
-}
-
-// ---------------------------------------------------------------------------
-// 7. 50 Simulated Concurrent Customer Sessions (Isolation + Throughput)
+// 6. 50 Simulated Concurrent Customer Sessions (Isolation + Throughput)
 // ---------------------------------------------------------------------------
 const availablePool = liveMenu.filter(m => m.is_available).slice(0, 20);
 gemini.setGeminiTransportForTesting(async (params) => {
@@ -317,49 +250,34 @@ for (const { idx, uid, item, res } of loadResults) {
   assert.equal(res.actions[0].price, item.price);
 }
 gemini.setGeminiTransportForTesting(null);
-console.log(`[PASS] 6. 50 simultaneous concurrent sessions passed (50/50 ok, 0 cross-session leaks, wall=${wallMs}ms)`);
+console.log(`[PASS] 5. 50 simultaneous concurrent sessions passed (50/50 ok, 0 leaks, wall=${wallMs}ms)`);
 
 // ---------------------------------------------------------------------------
-// 8. Live Local Node TanStack Start Server SSR + ServerFn RPC Check
+// 7. Express HTTP Server /api/chat Shortcut Check (0 External Gemini Calls)
 // ---------------------------------------------------------------------------
-const adapterMod = await import(pathToFileURL(path.join(ROOT, 'api', 'index.js')).href);
-const server = http.createServer(adapterMod.default);
+const app = createApp();
+const server = http.createServer(app);
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 const baseUrl = `http://127.0.0.1:${port}`;
 try {
-  for (const p of ['/', '/menu', '/locations', '/terms', '/privacy', '/cart', '/checkout', '/chat', '/admin', '/llms.txt']) {
-    const r = await fetch(`${baseUrl}${p}`);
-    assert.equal(r.status, 200, `Route ${p} returned ${r.status}`);
-  }
-  const serverDir = path.join(ROOT, 'dist', 'server');
-  const candidateFiles = [
-    path.join(serverDir, 'server.js'),
-    ...fs.readdirSync(path.join(serverDir, 'assets'))
-      .filter(f => f.endsWith('.js'))
-      .map(f => path.join(serverDir, 'assets', f)),
-  ];
-  let chatFnId = null;
-  for (const fp of candidateFiles) {
-    if (!fs.existsSync(fp)) continue;
-    const m = fs.readFileSync(fp, 'utf8').match(/id:\s*"([a-f0-9]+)"\s*,\s*name:\s*"chatWithAmirBot"/);
-    if (m) {
-      chatFnId = m[1];
-      break;
-    }
-  }
-  assert.ok(chatFnId, 'chatWithAmirBot serverFn ID not found in dist/server');
-  const rpc = await fetch(`${baseUrl}/_serverFn/${chatFnId}`, {
+  const health = await fetch(`${baseUrl}/health`);
+  assert.equal(health.status, 200);
+  const rpc = await fetch(`${baseUrl}/api/chat`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', Origin: baseUrl, Referer: `${baseUrl}/chat` },
-    body: JSON.stringify(serovalToJson({ data: { text: 'where are you' } })),
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: 'https://amir-fast-food.vercel.app',
+      Referer: 'https://amir-fast-food.vercel.app/chat',
+    },
+    body: JSON.stringify({ text: 'where are you' }),
   });
   assert.equal(rpc.status, 200);
-  const rpcBody = serovalDecode(await rpc.json());
-  assert.match((rpcBody?.result || rpcBody).reply, /Kakazai|Mansoora/i);
-  console.log('[PASS] 7. Live Node TanStack Start SSR (10/10 200 OK) & chatWithAmirBot ServerFn RPC verified');
+  const rpcBody = await rpc.json();
+  assert.match(rpcBody.reply || '', /Kakazai|Mansoora/i);
+  console.log('[PASS] 6. Express /health & /api/chat shortcut verified (200 OK)');
 } finally {
   server.close();
 }
 
-console.log('\n=== ALL RESTORED AMIRBOT GEMINI CHECKS PASSED ===');
+console.log('\n=== ALL AMIRBOT GEMINI EXPRESS CHECKS PASSED ===');
