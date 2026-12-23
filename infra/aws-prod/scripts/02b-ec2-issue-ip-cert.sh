@@ -102,7 +102,7 @@ LOCAL_FP="\$(openssl x509 -in "\${LIVE_DIR}/fullchain.pem" -noout -fingerprint -
 # 2. Validate Caddyfile BEFORE reloading Caddy, then verify live :443 serves matching cert fingerprint
 if docker ps --format '{{.Names}}' | grep -qx 'amir-prod-caddy'; then
   docker exec amir-prod-caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null
-  docker exec amir-prod-caddy caddy reload --config /etc/caddy/Caddyfile
+  docker exec amir-prod-caddy caddy reload --config /etc/caddy/Caddyfile --force
   sleep 2
   LIVE_FP="\$(echo | openssl s_client -connect "\${AWS_PUBLIC_IP}:443" 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 || true)"
   if [[ -z "\${LIVE_FP}" || "\${LIVE_FP}" != "\${LOCAL_FP}" ]]; then
