@@ -169,6 +169,10 @@ export function CustomerSupportDrawer({
       try {
         const synced = await getSupportMessagesFn(sessionId);
         if (gen !== requestGenRef.current) return;
+        if (synced && synced.serviceAvailable === false) {
+          setServiceStatus('unavailable');
+          return;
+        }
         if (synced?.serviceAvailable && synced.success && Array.isArray(synced.messages)) {
           if (synced.messages.length > 0) {
             setMessages([WELCOME_MESSAGE, ...synced.messages]);
@@ -177,8 +181,12 @@ export function CustomerSupportDrawer({
             setMessages([WELCOME_MESSAGE]);
           }
         }
-      } catch {
-        // Keep local cached history if transient sync fails
+      } catch (syncErr: any) {
+        if (gen !== requestGenRef.current) return;
+        // Surface clear offline fallback banner when upstream Chatwoot service returns 503
+        if (syncErr?.status === 503 || syncErr?.statusCode === 503 || /unavailable|offline|503/i.test(String(syncErr?.message || ''))) {
+          setServiceStatus('unavailable');
+        }
       }
     } catch {
       if (gen !== requestGenRef.current) return;
